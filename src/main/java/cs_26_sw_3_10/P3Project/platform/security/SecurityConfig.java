@@ -10,6 +10,12 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import cs_26_sw_3_10.P3Project.platform.twofactorauthentication.UserService;
 import jakarta.servlet.http.HttpSession;
+
+
+
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 /**
  * Sikkerhedsopsætning for systemet: hvem der må se hvad, hvordan man logger ind,
  * og hvad der sker, når man logger ud.
@@ -20,10 +26,18 @@ import jakarta.servlet.http.HttpSession;
 @Configuration
 public class SecurityConfig {
 
+    @Bean
+UserDetailsService userDetailsService(UserService userService) {
+    return name -> {
+        String password = userService.getPasswordHash(name);
+        if (password == null) throw new UsernameNotFoundException(name);
+        return User.withUsername(name).password(password).roles("USER").build();
+    };
+}
     /**
      * Kæden af sikkerhedstjek, som alle forespørgsler går igennem,
      * før de når frem til vores controllers.
-     */
+     */     
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, UserService userService) throws Exception {
         http

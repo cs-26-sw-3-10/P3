@@ -36,5 +36,7 @@ public class Users extends TableData {
         this.password = password;
         this.totpsecret = totpsecret;
     }
+    
+    public Users() {}
 
 }

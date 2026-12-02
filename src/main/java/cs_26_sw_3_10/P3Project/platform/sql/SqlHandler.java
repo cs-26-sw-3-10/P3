@@ -78,7 +78,7 @@ public class SqlHandler {
 
             String cmd = String.format("SELECT * FROM \"%s\"", table);
             if (condition.length() > 0)
-                cmd += "WHERE " + condition;
+                cmd += " WHERE " + condition;
             System.out.print(cmd + "\n");
             PreparedStatement prepStatement = connection.prepareStatement(cmd);
             ResultSet resultSet = prepStatement.executeQuery();
