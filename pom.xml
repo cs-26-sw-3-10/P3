@@ -49,10 +49,6 @@
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-security</artifactId>
     </dependency>
-    <dependency>
-        <groupId>org.thymeleaf.extras</groupId>
-        <artifactId>thymeleaf-extras-springsecurity6</artifactId>
-    </dependency>
 
     <!-- Database: JDBC, PostgreSQL and Flyway -->
     <dependency>
@@ -80,12 +76,6 @@
         <scope>runtime</scope>
         <optional>true</optional>
     </dependency>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-docker-compose</artifactId>
-        <scope>runtime</scope>
-        <optional>true</optional>
-    </dependency>
 
     <!-- Two factor authentication -->
 <dependency>
@@ -108,6 +98,13 @@
     <version>3.5.4</version>
 </dependency>
 
+    <!-- Eksport af journal til Word (.docx) -->
+    <dependency>
+        <groupId>org.apache.poi</groupId>
+        <artifactId>poi-ooxml</artifactId>
+        <version>5.4.1</version>
+    </dependency>
+
     <!-- Test -->
     <dependency>
         <groupId>org.springframework.boot</groupId>
@@ -127,21 +124,6 @@
     <dependency>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-thymeleaf-test</artifactId>
-        <scope>test</scope>
-    </dependency>
-    <dependency>
-        <groupId>org.springframework.boot</groupId>
-        <artifactId>spring-boot-testcontainers</artifactId>
-        <scope>test</scope>
-    </dependency>
-    <dependency>
-        <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-postgresql</artifactId>
-        <scope>test</scope>
-    </dependency>
-    <dependency>
-        <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-junit-jupiter</artifactId>
         <scope>test</scope>
     </dependency>
 </dependencies>

@@ -6,9 +6,16 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import cs_26_sw_3_10.P3Project.platform.twofactorauthentication.UserService;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.csrf.CsrfException;
+
+import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 /**
  * Sikkerhedsopsætning for systemet: hvem der må se hvad, hvordan man logger ind,
@@ -25,8 +32,11 @@ public class SecurityConfig {
      * før de når frem til vores controllers.
      */
     @Bean
-    SecurityFilterChain filterChain(HttpSecurity http, UserService userService) throws Exception {
+    SecurityFilterChain filterChain(HttpSecurity http, UserService userService,
+                                    LoginAttemptService loginAttempts) throws Exception {
         http
+            // Spærret brugernavn eller IP-adresse: stop login, før kodeordet tjekkes
+            .addFilterBefore(new LoginAttemptFilter(loginAttempts), UsernamePasswordAuthenticationFilter.class)
             // Hvem må se hvad. Reglerne tjekkes oppefra, og den første, der passer, gælder.
             .authorizeHttpRequests(auth -> auth
                 // Login-siden og CSS/JS er åbne for alle, så login-siden kan vises korrekt
@@ -50,13 +60,35 @@ public class SecurityConfig {
                 .loginPage("/login")
                    // Efter login sendes brugeren til 2FA verify (hvis de har en hemmelighed) eller 2FA setup
                 .successHandler((req, res, auth) -> {
+                    loginAttempts.loginSucceeded(auth.getName());
                     req.getSession().setAttribute("2faVerified", false);
                     res.sendRedirect(userService.hasTotp(auth.getName())
                             ? "/2fa/verify" : "/2fa/setup");
                 })
+                // Forkert brugernavn eller kodeord: tæl forsøget (se LoginAttemptService)
+                .failureHandler((req, res, ex) -> {
+                    String username = req.getParameter("username");
+                    loginAttempts.loginFailed(username, req.getRemoteAddr());
+                    res.sendRedirect(loginAttempts.loginBlocked(username, req.getRemoteAddr())
+                            ? "/login?locked" : "/login?error");
+                })
                 .permitAll())
-                 // Logget ind men 2FA ikke færdig: send til den rigtige 2FA side
             .exceptionHandling(e -> e.accessDeniedHandler((req, res, ex) -> {
+                // Manglende eller forkert CSRF-token: svar 403. Det sker typisk, når siden
+                // har stået åben, til sessionen udløb. Kalenderens fetch-kald beder om JSON
+                // og får en dansk fejltekst, som vises til brugeren.
+                if (ex instanceof CsrfException) {
+                    res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    String accept = req.getHeader("Accept");
+                    if (accept != null && accept.contains("application/json")) {
+                        res.setContentType("application/json;charset=UTF-8");
+                        res.getWriter().write("{\"error\":\"Siden er udløbet. Genindlæs siden og prøv igen.\"}");
+                    } else {
+                        res.sendError(HttpServletResponse.SC_FORBIDDEN);
+                    }
+                    return;
+                }
+                // Logget ind men 2FA ikke færdig: send til den rigtige 2FA side
                 Authentication auth = SecurityContextHolder.getContext().getAuthentication();
                 res.sendRedirect(auth != null && userService.hasTotp(auth.getName())
                         ? "/2fa/verify" : "/2fa/setup");
@@ -65,5 +97,31 @@ public class SecurityConfig {
             .logout(logout -> logout.logoutSuccessUrl("/login?logout"));
 
         return http.build();
+    }
+
+    /**
+     * Sådan gemmes og tjekkes kodeord. Spring Security bruger den sammen med
+     * UserService (brugerne i "Users"-tabellen) ved login.
+     *
+     * Kun bcrypt er tilladt. Kodeord gemmes som {bcrypt}..., og kodeord i alle andre
+     * formater, fx {noop} (almindelig tekst) eller SHA-256 uden salt, afvises altid.
+     * Statisk, så den kan oprettes før resten af klassen.
+     */
+    @Bean
+    static PasswordEncoder passwordEncoder() {
+        DelegatingPasswordEncoder encoder =
+            new DelegatingPasswordEncoder("bcrypt", Map.of("bcrypt", new BCryptPasswordEncoder()));
+        encoder.setDefaultPasswordEncoderForMatches(new PasswordEncoder() {
+            @Override
+            public String encode(CharSequence rawPassword) {
+                throw new UnsupportedOperationException("Kodeord gemmes kun som bcrypt");
+            }
+
+            @Override
+            public boolean matches(CharSequence rawPassword, String encodedPassword) {
+                return false;
+            }
+        });
+        return encoder;
     }
 }

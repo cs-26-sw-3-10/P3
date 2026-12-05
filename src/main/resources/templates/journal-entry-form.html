@@ -25,6 +25,8 @@
       <!-- Fejl, der gælder hele notatet, fx at alle felter er tomme -->
       <p class="error global" th:each="e : ${#fields.globalErrors()}" th:text="${e}">Fejl</p>
 
+      <p class="required-note" th:unless="${mode == 'correction'}">Felter markeret med * skal udfyldes.</p>
+
       <!-- Nyt notat og kladde: aftale og dato kan vælges -->
       <div class="note-form-top" th:unless="${mode == 'correction'}">
         <div class="field">
@@ -51,6 +53,14 @@
         </p>
         <input type="hidden" th:field="*{date}">
         <input type="hidden" th:field="*{appointment}">
+
+        <!-- Begrundelsen står øverst, så den kan ses uden at scrolle -->
+        <div class="field reason-field">
+          <label for="reason">Begrundelse for rettelsen</label>
+          <input type="text" th:field="*{reason}" th:errorclass="invalid"
+                 placeholder="Fx tilføjet oplysning efter opfølgende samtale">
+          <p class="error" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}"></p>
+        </div>
       </th:block>
 
       <!-- De fire faste afsnit i et notat -->
@@ -80,22 +90,22 @@
         </div>
       </div>
 
-      <!-- Kun ved en rettelse: hvorfor notatet rettes -->
-      <div class="field reason-field" th:if="${mode == 'correction'}">
-        <label for="reason">Begrundelse for rettelsen</label>
-        <input type="text" th:field="*{reason}" th:errorclass="invalid"
-               placeholder="Fx tilføjet oplysning efter opfølgende samtale">
-        <p class="error" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}"></p>
-      </div>
-
       <footer class="note-form-footer">
         <!-- Nyt notat og kladde -->
         <th:block th:unless="${mode == 'correction'}">
-          <span>Når et notat er signeret, låses det. Senere ændringer tilføjes som rettelser.</span>
+          <!-- Forklaring af de to knapper -->
+          <div class="save-help">
+            <span><strong>Gem kladde:</strong> notatet gemmes, og du kan åbne det og skrive videre senere.
+              En kladde kan ændres frit, indtil den signeres.</span>
+            <span><strong>Signér og lås:</strong> notatet bliver endeligt og låses. Senere ændringer
+              tilføjes som rettelser, og den oprindelige tekst bevares.</span>
+          </div>
           <div class="actions">
             <!-- Knappernes value fortæller controlleren, om notatet skal gemmes eller signeres -->
-            <button type="submit" name="action" value="draft">Gem kladde</button>
-            <button type="submit" name="action" value="sign" class="primary">Signér og lås</button>
+            <button type="submit" name="action" value="draft"
+                    title="Gem notatet og skriv videre senere. Det kan stadig ændres.">Gem kladde</button>
+            <button type="submit" name="action" value="sign" class="primary"
+                    title="Gør notatet endeligt. Det kan derefter kun ændres med en rettelse.">Signér og lås</button>
           </div>
         </th:block>
 
