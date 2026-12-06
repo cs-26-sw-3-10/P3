@@ -51,7 +51,7 @@ CREATE TABLE "Clients" (
 
 CREATE TABLE "Appointments" (
     id                uuid PRIMARY KEY,
-    clientid          uuid NOT NULL,
+    clientid          uuid NULL default NULL,
     starttime         timestamp with time zone NOT NULL,
     endtime           timestamp with time zone NOT NULL,
     notify            boolean NOT NULL DEFAULT true,    -- send SMS-påmindelse for denne aftale

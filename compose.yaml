@@ -13,12 +13,20 @@
 # Samme Postgres-version som den fælles database.
 
 services:
+  app:
+    image: eclipse-temurin:25-jdk
+    ports:
+      - 8080:8080
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: ./mvnw spring-boot:run #This command starts the java program
   postgres:
     image: postgres:18
     environment:
-      POSTGRES_DB: p3
-      POSTGRES_USER: p3
-      POSTGRES_PASSWORD: local-dev-only
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME} #Uses the user set with SPRING_DATASOURCE_USERNAME in .env file
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD} #Uses the password set with SPRING_DATASOURCE_PASSWORD in .env file
     ports:
       - "5432:5432"
     volumes:
