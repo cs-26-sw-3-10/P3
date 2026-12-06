@@ -24,18 +24,15 @@ P3-projekt på software, Aalborg Universitet (gruppe cs-26-sw-3-10).
 | 2FA | java-otp + ZXing (QR-kode) |
 
 ## Kom i gang
-
-1. Installér Java 25. Maven følger med i projektet som `mvnw`.
-2. Kopiér `.env.example` til `.env`, og udfyld værdierne. Den fælles database og krypteringsnøglen får du fra gruppen. `.env` må aldrig committes.
-3. Start appen:
-
+2. Kopiér `.env.example` til `.env`, og udfyld værdierne. Krypteringsnøglen får du fra gruppen. `.env` må aldrig committes.
+2. Start appen:
    ```powershell
-   .\mvnw spring-boot:run
+   docker compose up
    ```
 
 4. Åbn http://localhost:8080. Log ind med `ADMIN_USERNAME` og `ADMIN_PASSWORD` fra `.env`, og sæt 2FA op med en authenticator-app.
 
-**Lokal database i stedet for den fælles:** Med Docker kan du starte en lokal database med `docker compose up -d`. Se `compose.yaml` for, hvad der så skal stå i `.env`. Demodata kan indlæses med `scripts/demo-data.sql`.
+Demodata kan indlæses med `scripts/demo-data.sql`.
 
 ## Indstillinger (.env)
 
