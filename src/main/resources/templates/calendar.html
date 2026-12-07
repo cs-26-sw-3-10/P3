@@ -72,49 +72,56 @@
       </select>
     </div>
 
-    <div class="booking-row">
+<!-- Dato og tidspunkter -->
+<div class="booking-row">
 
-      <!-- Dato -->
-      <div class="field">
+    <!-- Dato -->
+    <div class="field">
         <label for="bookingDate">Dato</label>
         <input type="date"
-               id="bookingDate" required>
-      </div>
+               id="bookingDate"
+               required>
+    </div>
 
-      <!-- Starttidspunkt -->
-      <div class="field">
+    <!-- Starttidspunkt -->
+    <div class="field">
         <label for="bookingTime">Starttidspunkt</label>
         <input type="time"
                id="bookingTime"
                value="09:00"
                min="08:00"
                max="16:30"
-               step="1800"
+               step="60"
                required>
-      </div>
-
     </div>
 
-    <!-- Varighed -->
+    <!-- Sluttidspunkt -->
     <div class="field">
-      <label for="bookingDuration">Varighed</label>
-      <select id="bookingDuration">
-        <option value="30">30 minutter</option>
-        <option value="60" selected>60 minutter</option>
-        <option value="90">90 minutter</option>
-      </select>
+        <label for="bookingEndTime">Sluttidspunkt</label>
+        <input type="time"
+               id="bookingEndTime"
+               value="10:00"
+               min="08:30"
+               max="17:00"
+               step="60"
+               required>
     </div>
 
-    <!-- Knapper -->
-    <div class="booking-actions">
-      <button type="button" id="cancelBooking">
+</div>
+
+<!-- Knapper UNDER dato og tidspunkter -->
+<div class="booking-actions">
+
+    <button type="button" id="cancelBooking">
         Annuller
-      </button>
+    </button>
 
-      <button type="submit" class="button primary">
+    <button type="submit" class="button primary">
         Opret aftale
-      </button>
-    </div>
+    </button>
+
+</div>
+
 
   </form>
 
@@ -270,6 +277,49 @@ function addViewIcons() {
 
       // Opret FullCalendar
       const calendar = new FullCalendar.Calendar(calendarEl, {
+
+        selectable: true,
+selectMirror: true,
+selectOverlap: false,
+snapDuration: '00:10:00',
+
+select: function(info) {
+
+    const start = info.start;
+    const end = info.end;
+
+    // Formatér dato og tid
+    const pad = n => String(n).padStart(2, '0');
+
+    const date =
+        `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
+
+    const startTime =
+        `${pad(start.getHours())}:${pad(start.getMinutes())}`;
+
+    const endTime =
+        `${pad(end.getHours())}:${pad(end.getMinutes())}`;
+
+    // Kun tidsmarkeringer i uge- og dagsvisning
+    if (info.allDay) {
+        calendar.unselect();
+        return;
+    }
+
+    // Nulstil formularen
+    bookingForm.reset();
+
+    // Udfyld felterne automatisk
+    bookingDate.value = date;
+
+    document.getElementById('bookingTime').value = startTime;
+    document.getElementById('bookingEndTime').value = endTime;
+
+    // Åbn bookingvinduet
+    bookingDialog.showModal();
+
+    calendar.unselect();
+},
 
         // Generelle indstillinger
         initialView: 'timeGridWeek',
@@ -427,35 +477,6 @@ eventClick: function(info) {
     // Åbn vinduet
     document.getElementById('appointmentDialog').showModal();
 },
-
-
-        // Eksempeldata
-        events: [
-          {
-            title: 'Patient A',
-            start: '2024-06-10T09:00:00',
-            end: '2024-06-10T10:00:00',
-            extendedProps: {
-              status: 'Planlagt'
-            }
-          },
-          {
-            title: 'Patient B',
-            start: '2024-06-11T11:00:00',
-            end: '2024-06-11T12:30:00',
-            extendedProps: {
-              status: 'Færdig'
-            }
-          },
-          {
-            title: 'Patient C',
-            start: '2024-06-12T14:00:00',
-            end: '2024-06-12T15:30:00',
-            extendedProps: {
-              status: 'Aflyst'
-            }
-          }
-        ]
       });
 // Find aftalevinduet
 const appointmentDialog =
@@ -528,19 +549,11 @@ const bookingDialog = document.getElementById('bookingDialog');
 const bookingForm = document.getElementById('bookingForm');
 const bookingDate = document.getElementById('bookingDate');
 
-// Åbn bookingvinduet
-document.getElementById('openBookingModal').addEventListener('click', function() {
+// Åbn bookingvinduet manuelt
+    document.getElementById('openBookingModal').addEventListener('click', function() {
 
+    bookingForm.reset();
 
-// Åbn bookingvinduet automatisk fra patientjournalen
-const params = new URLSearchParams(window.location.search);
-
-if (params.get('book') === '1') {
-    document.getElementById('openBookingModal').click();
-}
-
-
-    // Brug datoen fra den viste kalender
     const date = calendar.getDate();
 
     const year = date.getFullYear();
@@ -550,7 +563,7 @@ if (params.get('book') === '1') {
     bookingDate.value = `${year}-${month}-${day}`;
 
     bookingDialog.showModal();
-});
+  });
 
 // Luk bookingvinduet
 document.getElementById('cancelBooking').addEventListener('click', function() {
@@ -564,11 +577,16 @@ bookingForm.addEventListener('submit', function(event) {
     const patient = document.getElementById('bookingPatient').value;
     const date = bookingDate.value;
     const time = document.getElementById('bookingTime').value;
-    const duration = Number(document.getElementById('bookingDuration').value);
+    const endTime = document.getElementById('bookingEndTime').value;
 
-    // Beregn start- og sluttidspunkt
-    const start = new Date(`${date}T${time}`);
-    const end = new Date(start.getTime() + duration * 60000);
+  const start = new Date(`${date}T${time}`);
+  const end = new Date(`${date}T${endTime}`);
+
+  // Sluttidspunkt skal være efter starttidspunkt
+if (end <= start) {
+    alert('Sluttidspunktet skal være efter starttidspunktet.');
+    return;
+}
 
     // Kontrollér at aftalen ligger mellem 08 og 17
     const closingTime = new Date(`${date}T17:00`);
@@ -588,21 +606,30 @@ bookingForm.addEventListener('submit', function(event) {
         }
     });
 
-    // Vis ugen hvor aftalen ligger
+// Vis ugen hvor aftalen ligger
     calendar.changeView('timeGridWeek', start);
 
-       // Luk vinduet og nulstil formularen
+    // Luk bookingvinduet og nulstil formularen
     bookingDialog.close();
     bookingForm.reset();
-});
+
+}); // Afslutter bookingForm submit
+
 
 // Vis kalenderen, efter alle knapper er registreret
 calendar.render();
 addViewIcons();
 
-});
+
+// Åbn bookingvinduet automatisk fra patientsiden
+const params = new URLSearchParams(window.location.search);
+
+if (params.get('book') === '1') {
+    document.getElementById('openBookingModal').click();
+}
+
+}); // Afslutter DOMContentLoaded
+
 </script>
-
 </body>
-</html>
-
+</html> 
