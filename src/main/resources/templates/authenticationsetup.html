@@ -4,14 +4,16 @@
 <body class="login">
   <main class="login-box">
     <h1>Opsæt tofaktor-godkendelse</h1>
-    <p class="info">
-      Scan QR-koden med Google Authenticator eller en lignende app,
-      og skriv derefter den 6-cifrede kode fra appen.
-    </p>
+    <ol class="setup-steps">
+      <li>Åbn en authenticator-app på din telefon, fx Google Authenticator eller Microsoft Authenticator.</li>
+      <li>Tryk på knappen for at tilføje en konto (ofte et <strong>+</strong>), og vælg at scanne en QR-kode.</li>
+      <li>Hold telefonens kamera over QR-koden herunder.</li>
+      <li>Skriv den 6-cifrede kode, som appen nu viser, i feltet nederst.</li>
+    </ol>
 
     <div class="qr-box" th:utext="${qrHtml}"></div>
 
-    <p class="info">Kan du ikke scanne? Indtast denne nøgle manuelt:</p>
+    <p class="info">Kan du ikke scanne? Vælg i stedet at indtaste en nøgle i appen, og skriv denne:</p>
     <code class="secret-key" th:text="${secret}"></code>
 
     <p class="error" th:if="${error}" th:text="${error}"></p>

@@ -1,6 +1,20 @@
+# Lokal Postgres til udvikling, så man kan arbejde uden den fælles database.
+#
+#   docker compose up -d       starter databasen
+#   docker compose down        stopper den (data bliver liggende i volumen pgdata)
+#   docker compose down -v     stopper den og sletter alle data
+#
+# Sæt så i .env:
+#   SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/p3
+#   SPRING_DATASOURCE_USERNAME=p3
+#   SPRING_DATASOURCE_PASSWORD=local-dev-only
+#
+# Flyway opretter tabellerne ved første opstart af appen (db/migration/V1__schema.sql).
+# Samme Postgres-version som den fælles database.
+
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_DB: p3
       POSTGRES_USER: p3
@@ -8,7 +22,8 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Fra Postgres 18 skal volumen ligge på /var/lib/postgresql (ikke .../data)
+      - pgdata:/var/lib/postgresql
 
 volumes:
   pgdata:

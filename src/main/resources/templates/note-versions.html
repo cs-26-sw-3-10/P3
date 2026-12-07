@@ -1,13 +1,13 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
-<head th:replace="~{fragments/layout :: head('Versioner af notat')}"></head>
+<head th:replace="~{fragments/layout :: head('Historik for notat')}"></head>
 <body class="app">
   <nav th:replace="~{fragments/layout :: sidebar('patienter')}"></nav>
 
   <main>
     <a class="back" th:href="@{/patienter/{id}(id=${patient.id}, notat=${note.id})}">‹ Tilbage til journal</a>
     <header class="page-header">
-      <h1>Versioner af notatet</h1>
+      <h1>Historik for notatet</h1>
       <span class="meta">
         <span th:text="${patient.name}">Patient</span> · Behandling <span th:text="${note.dateLabel}">Dato</span>
       </span>

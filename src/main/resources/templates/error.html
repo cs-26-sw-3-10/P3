@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!--
+  Fejlside for alle fejl, som Spring Boot viser via /error (fx 403, 404 og 500).
+  Spring giver selv status, error og path med. Siden bruger samme opsætning som
+  login-siden uden menu, da brugeren ikke nødvendigvis er logget ind.
+-->
+<html xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Fejl')}"></head>
+<body class="login">
+  <main class="login-box">
+    <h1>Tinas-KST</h1>
+
+    <th:block th:switch="${status}">
+      <th:block th:case="403">
+        <p class="error">Handlingen blev afvist.</p>
+        <p class="info">Siden er muligvis udløbet, fordi den har stået åben længe.
+          Gå tilbage, genindlæs siden og prøv igen.</p>
+      </th:block>
+      <th:block th:case="404">
+        <p class="error">Siden findes ikke.</p>
+        <p class="info">Tjek adressen, eller gå tilbage til kalenderen.</p>
+      </th:block>
+      <th:block th:case="*">
+        <p class="error">Der skete en fejl.</p>
+        <p class="info">Prøv igen om lidt. Bliver fejlen ved, så kontakt en udvikler.</p>
+      </th:block>
+    </th:block>
+
+    <p class="info" th:if="${status}" th:text="'Fejlkode: ' + ${status}">Fejlkode: 403</p>
+
+    <a class="button primary" th:href="@{/kalender}">Til kalenderen</a>
+  </main>
+</body>
+</html>

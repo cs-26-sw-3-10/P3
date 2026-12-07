@@ -5,7 +5,6 @@
     --error: #b00020;
 
     --sidebar-hover: #e0eadf;
-    --sidebar-active-hover: #cddfcb;
 
     --accent: #50775b;
 }
@@ -58,6 +57,13 @@ body.app {
 .sidebar .logo img {
     width: 130px;
     height: auto;
+}
+
+/* Logoet er et link til kalenderen, men skal ikke ligne et menupunkt */
+.sidebar a.logo,
+.sidebar a.logo:hover {
+    background: transparent;
+    color: inherit;
 }
 
 /* Menupunkter */
@@ -330,6 +336,41 @@ input {
     font-size: 14px;
 }
 
+/* Adressen i "Ny patient": felterne står side om side */
+fieldset.address {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+fieldset.address legend {
+    font-size: 14px;
+    font-weight: 600;
+    padding: 0;
+    margin-bottom: 6px;
+}
+
+.field-row {
+    display: grid;
+    gap: 10px;
+}
+
+.street-row {
+    grid-template-columns: 1fr 80px 100px;
+}
+
+.city-row {
+    grid-template-columns: 90px 1fr;
+}
+
+.field-row input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
 input.invalid {
     border-color: var(--error);
 }
@@ -357,6 +398,9 @@ input.invalid {
     margin-top: 28px;
     color: var(--ink);
     --fc-page-bg-color: #ffffff;
+    --fc-border-color: #e6eee6;
+    --fc-today-bg-color: #dcebd9;
+    --fc-now-indicator-color: #739b78;
 }
 
 /* Mere luft mellem kalenderens timer */
@@ -368,6 +412,7 @@ input.invalid {
     padding: 12px 6px;
     font-size: 14px;
     font-weight: 600;
+    color: #345540;
     text-decoration: none;
 }
 
@@ -493,13 +538,6 @@ input.invalid {
 /* TABELLERNE I KALENDEREN */
 
 
-/* Blødere kalenderdesign */
-#calendar {
-    --fc-border-color: #e6eee6;
-    --fc-today-bg-color: #f5f9f4;
-    --fc-now-indicator-color: #739b78;
-}
-
 /* Kalenderens ydre hjørner */
 #calendar .fc-scrollgrid {
     border-radius: 12px;
@@ -516,14 +554,18 @@ input.invalid {
     background: #f1f6f0;
 }
 
-#calendar .fc-col-header-cell-cushion {
-    padding: 12px 6px;
-    color: #345540;
+/* Tydelig markering af i dag: mørkegrøn overskrift og grøn kolonne, så dagen skiller sig ud */
+#calendar .fc-timegrid-col.fc-day-today {
+    background: #dcebd9;
 }
 
-/* Diskret markering af i dag */
-#calendar .fc-timegrid-col.fc-day-today {
-    background: #f7faf6;
+#calendar .fc-col-header-cell.fc-day-today {
+    background: var(--accent);
+}
+
+#calendar .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion {
+    color: #ffffff;
+    font-weight: 600;
 }
 
 
@@ -572,13 +614,6 @@ input.invalid {
     padding: 0 6px;
 }
 
-
-/* Påmindet */
-#calendar .kst-reminded {
-    --card-bg: #fff5d9 !important;
-    --card-border: #f0dc9e !important;
-    --card-accent: #e6b52d !important;
-}
 
 /* Aflyst */
 #calendar .kst-cancelled {
@@ -831,6 +866,21 @@ main.journal {
     color: #555;
 }
 
+.patient-header .sms-setting {
+    margin-top: 4px;
+}
+
+/* Knap, der ser ud som et link, fx "Slå til" ved SMS-påmindelser */
+.link-button {
+    background: none;
+    border: 0;
+    padding: 0 0 0 6px;
+    font: inherit;
+    color: var(--accent);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .actions {
     display: flex;
     gap: 8px;
@@ -979,10 +1029,24 @@ textarea.invalid {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 24px;
     padding-top: 16px;
     border-top: 1px solid var(--line);
     font-size: 14px;
     color: #555;
+}
+
+/* Forklaringen af Gem kladde og Signér og lås */
+.note-form-footer .save-help {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 640px;
+    line-height: 1.4;
+}
+
+.note-form-footer .actions {
+    flex-shrink: 0;
 }
 
 .error.global {
@@ -1151,76 +1215,211 @@ textarea.invalid {
 }
 
 
-/* Aftalevindue */
-.appointment-dialog {
-    width: min(460px, 92vw);
+/* Kalender med sidepanel til den valgte aftale */
+.calendar-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 24px;
+    align-items: start;
 }
 
-.appointment-statuses {
-    border: none;
-    padding: 0;
-    margin: 22px 0;
+.appointment-panel {
+    position: sticky;
+    top: 24px;
+    margin-top: 28px;
+    padding: 20px;
+    border: 1px solid #d8e3d9;
+    border-radius: 14px;
+    background: #fff;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-}
-
-.appointment-statuses legend {
-    font-size: 14px;
-    font-weight: 600;
-    margin-bottom: 12px;
-}
-
-/* Hver statusmulighed */
-.appointment-option {
-    display: flex;
-    align-items: center;
     gap: 12px;
-
-    border: 1px solid #d8e3d9;
-    border-radius: 10px;
-    padding: 13px 14px;
-
-    cursor: pointer;
-    transition: background-color 0.2s ease;
 }
 
-.appointment-option:hover {
+.appointment-panel [hidden] {
+    display: none !important;
+}
+
+#panelContent {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.panel-label {
+    margin: 0;
+    font-size: 13px;
+    color: #64816c;
+}
+
+.panel-empty {
+    margin: 0;
+    font-size: 14px;
+    color: #64816c;
+    line-height: 1.5;
+}
+
+.panel-patient {
+    margin: 0;
+    font-size: 20px;
+}
+
+.panel-time {
+    margin: 0;
+    font-weight: 600;
+}
+
+.panel-time::first-letter {
+    text-transform: uppercase;
+}
+
+/* Status som lille mærke, i samme farver som kalenderen */
+.panel-status {
+    align-self: flex-start;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 2px 10px;
+    border-radius: 20px;
+    border: 1px solid #c8ddc9;
+    background: #e8f3e7;
+    color: #294331;
+}
+
+.panel-status.done {
+    border-color: #d5dcd6;
+    background: #edf1ee;
+}
+
+.panel-status.cancelled {
+    border-color: #f3bcc7;
+    background: #fcecef;
+}
+
+.panel-reminder {
+    margin: 0;
+    font-size: 13px;
+    color: #64816c;
+}
+
+.panel-journal {
+    text-align: center;
+    border-radius: 8px;
+    margin-top: 4px;
+}
+
+/* Flyt aftale */
+.panel-move-button {
+    border: 1px solid #d8e3d9;
+    border-radius: 8px;
+}
+
+.panel-move-button:hover {
     background: #f1f6f1;
 }
 
-/* Valgt status */
-.appointment-option:has(input:checked) {
-    background: #edf5ed;
-    border-color: #6d9976;
-}
-
-.appointment-statuses input[type="radio"] {
-    width: 17px;
-    height: 17px;
-    margin: 0;
-    accent-color: #52785e;
-}
-
-/* Knapper */
-.appointment-actions {
+.move-form {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #d8e3d9;
+    border-radius: 10px;
+    background: #f7faf7;
+}
+
+.move-form .field {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+}
+
+.move-form label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.move-form input,
+.move-form select {
+    width: 100%;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #cbdccd;
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+}
+
+/* Panelet er for smalt til dato og tid side om side: de står under hinanden */
+.move-form .booking-row {
+    grid-template-columns: 1fr;
     gap: 12px;
 }
 
-.appointment-actions .booking-actions {
+.move-form .booking-actions {
     margin-top: 0;
+}
+
+.panel-note {
+    margin: 0;
+    font-size: 12px;
+    color: #64816c;
+}
+
+/* Knapper til at skifte status */
+.panel-statuses {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.status-button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1px solid #d8e3d9;
+    border-radius: 8px;
+    transition: background-color 0.2s ease;
+}
+
+.status-button:hover:not(:disabled) {
+    background: #f1f6f1;
+}
+
+/* Den nuværende status kan ikke vælges igen */
+.status-button.current {
+    background: #edf5ed;
+    border-color: #6d9976;
+    font-weight: 600;
+    cursor: default;
+}
+
+/* Valgt aftale i kalenderen */
+#calendar .fc-timegrid-event.kst-event.kst-selected {
+    outline: 2px solid var(--ink);
+    outline-offset: 1px;
+    z-index: 5;
+}
+
+/* Smal skærm: panelet lægger sig under kalenderen */
+@media (max-width: 1100px) {
+    .calendar-layout {
+        grid-template-columns: 1fr;
+    }
+
+    .appointment-panel {
+        position: static;
+        margin-top: 0;
+    }
 }
 
 /* Slet-knap */
 .delete-link {
+    align-self: flex-start;
     background: transparent;
     border: none;
     color: #b34b55;
-    padding: 10px 0;
+    padding: 4px 0;
     font-weight: 600;
     cursor: pointer;
 }
@@ -1253,11 +1452,6 @@ textarea.invalid {
     background: #963843;
 }
 
-/* Sørg for at skjulte elementer forbliver skjult */
-.appointment-dialog [hidden] {
-    display: none !important;
-}
-
 /* Skjul dialogen når den ikke er åben */
 dialog.booking-dialog:not([open]) {
     display: none !important;
@@ -1273,6 +1467,23 @@ dialog.booking-dialog:not([open]) {
     color: #555;
     font-size: 14px;
     line-height: 1.5;
+}
+
+/* Trinene til opsætning af 2FA */
+.login-box .setup-steps {
+    margin: 0;
+    padding-left: 20px;
+    color: #555;
+    font-size: 14px;
+    line-height: 1.5;
+    text-align: left;
+}
+
+/* "Felter markeret med * skal udfyldes" */
+.required-note {
+    margin: 0;
+    color: #555;
+    font-size: 14px;
 }
 
 
@@ -1308,13 +1519,4 @@ input.pin-input:focus {
 .login-box button.primary {
     width: 100%;
     border-radius: 8px;
-}
-
-.login-box .back-link {
-    text-align: center;
-    font-size: 14px;
-}
-
-.login-box .back-link a {
-    color: #3e6046;
 }
