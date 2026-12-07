@@ -20,13 +20,16 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    command: ./mvnw spring-boot:run #This command starts the java program
+    command: ./mvnw test #spring-boot:run #This command starts the java program
+    environment:
+      TZ: Europe/Copenhagen
   postgres:
     image: postgres:18
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME} #Uses the user set with SPRING_DATASOURCE_USERNAME in .env file
       POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD} #Uses the password set with SPRING_DATASOURCE_PASSWORD in .env file
+      TZ: Europe/Copenhagen
     ports:
       - "5432:5432"
     volumes:
