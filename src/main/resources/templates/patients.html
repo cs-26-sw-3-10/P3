@@ -21,14 +21,15 @@
         <input type="hidden" name="status" th:value="${status}">
       </form>
 
-      <!-- Filteret beholder søgeteksten, når man skifter -->
+      <!-- Filteret beholder søgeteksten, når man skifter. Standard er aktive og inaktive;
+           afsluttede patienter vises kun, når man vælger dem. -->
       <div class="segmented">
+        <a th:href="@{/patienter(status='aktuelle', q=${q})}"
+           th:classappend="${status == 'aktuelle'} ? 'active'">Aktive og inaktive</a>
+        <a th:href="@{/patienter(status='afsluttet', q=${q})}"
+           th:classappend="${status == 'afsluttet'} ? 'active'">Afsluttede</a>
         <a th:href="@{/patienter(status='alle', q=${q})}"
            th:classappend="${status == 'alle'} ? 'active'">Alle</a>
-        <a th:href="@{/patienter(status='aktiv', q=${q})}"
-           th:classappend="${status == 'aktiv'} ? 'active'">Aktiv</a>
-        <a th:href="@{/patienter(status='afsluttet', q=${q})}"
-           th:classappend="${status == 'afsluttet'} ? 'active'">Afsluttet</a>
       </div>
     </div>
 

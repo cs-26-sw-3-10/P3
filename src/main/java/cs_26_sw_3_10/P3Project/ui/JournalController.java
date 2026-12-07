@@ -3,6 +3,7 @@ package cs_26_sw_3_10.P3Project.ui;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -17,8 +18,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
-import cs_26_sw_3_10.P3Project.ui.DemoData.NoteView;
-import cs_26_sw_3_10.P3Project.ui.DemoData.PatientRow;
+import cs_26_sw_3_10.P3Project.service.JournalService;
+import cs_26_sw_3_10.P3Project.service.NoteView;
+import cs_26_sw_3_10.P3Project.service.PatientRow;
+import cs_26_sw_3_10.P3Project.service.PatientService;
 import cs_26_sw_3_10.P3Project.ui.form.JournalEntryForm;
 import jakarta.validation.Valid;
 
@@ -39,18 +42,20 @@ public class JournalController {
     private static final String LOCKED_MESSAGE =
         "Et signeret notat er låst og kan ikke ændres. Brug \"Tilføj rettelse\" i stedet.";
 
-    // Midlertidige dummy-data, som deles med de andre sider. Erstattes af JournalService senere.
-    private final DemoData data;
+    // Patienter og journalnotater i databasen (via SqlHandler)
+    private final PatientService patientService;
+    private final JournalService journalService;
 
-    public JournalController(DemoData data) {
-        this.data = data;
+    public JournalController(PatientService patientService, JournalService journalService) {
+        this.patientService = patientService;
+        this.journalService = journalService;
     }
 
     // ---------------------------------------------------------------- nyt notat
 
     // Viser en tom formular med dagens dato udfyldt
     @GetMapping("/ny")
-    public String newNote(@PathVariable long patientId, Model model) {
+    public String newNote(@PathVariable UUID patientId, Model model) {
         PatientRow patient = findPatient(patientId);
 
         JournalEntryForm form = new JournalEntryForm();
@@ -63,7 +68,7 @@ public class JournalController {
 
     // Modtager et nyt notat. action er "draft" (Gem kladde) eller "sign" (Signér og lås).
     @PostMapping
-    public String create(@PathVariable long patientId,
+    public String create(@PathVariable UUID patientId,
                          @Valid @ModelAttribute JournalEntryForm journalEntryForm,
                          BindingResult result,
                          @RequestParam(defaultValue = "draft") String action,
@@ -77,7 +82,7 @@ public class JournalController {
             return "journal-entry-form";
         }
 
-        NoteView note = data.addNote(patientId, journalEntryForm.getDate(), journalEntryForm.getAppointment(), sign,
+        NoteView note = journalService.addNote(patientId, journalEntryForm.getDate(), journalEntryForm.getAppointment(), sign,
             journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
             journalEntryForm.getTreatment(), journalEntryForm.getPlan());
 
@@ -89,8 +94,8 @@ public class JournalController {
 
     // Viser en kladde i formularen, så den kan gøres færdig. Signerede notater kan ikke åbnes her.
     @GetMapping("/{noteId}/rediger")
-    public String editDraft(@PathVariable long patientId,
-                            @PathVariable long noteId,
+    public String editDraft(@PathVariable UUID patientId,
+                            @PathVariable UUID noteId,
                             Model model,
                             RedirectAttributes redirect) {
         PatientRow patient = findPatient(patientId);
@@ -108,8 +113,8 @@ public class JournalController {
 
     // Gemmer ændringerne i en kladde, enten som kladde igen eller signeret
     @PostMapping("/{noteId}")
-    public String updateDraft(@PathVariable long patientId,
-                              @PathVariable long noteId,
+    public String updateDraft(@PathVariable UUID patientId,
+                              @PathVariable UUID noteId,
                               @Valid @ModelAttribute JournalEntryForm journalEntryForm,
                               BindingResult result,
                               @RequestParam(defaultValue = "draft") String action,
@@ -130,7 +135,7 @@ public class JournalController {
             return "journal-entry-form";
         }
 
-        data.updateDraft(noteId, journalEntryForm.getDate(), journalEntryForm.getAppointment(), sign,
+        journalService.updateDraft(noteId, journalEntryForm.getDate(), journalEntryForm.getAppointment(), sign,
             journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
             journalEntryForm.getTreatment(), journalEntryForm.getPlan());
 
@@ -142,8 +147,8 @@ public class JournalController {
 
     // Viser formularen med notatets nuværende tekst, så den kan rettes. Kun for signerede notater.
     @GetMapping("/{noteId}/ret")
-    public String editCorrection(@PathVariable long patientId,
-                                 @PathVariable long noteId,
+    public String editCorrection(@PathVariable UUID patientId,
+                                 @PathVariable UUID noteId,
                                  Model model,
                                  RedirectAttributes redirect) {
         PatientRow patient = findPatient(patientId);
@@ -161,8 +166,8 @@ public class JournalController {
 
     // Gemmer rettelsen som en ny version. Den oprindelige tekst bevares.
     @PostMapping("/{noteId}/ret")
-    public String saveCorrection(@PathVariable long patientId,
-                                 @PathVariable long noteId,
+    public String saveCorrection(@PathVariable UUID patientId,
+                                 @PathVariable UUID noteId,
                                  @Valid @ModelAttribute JournalEntryForm journalEntryForm,
                                  BindingResult result,
                                  Model model,
@@ -176,7 +181,7 @@ public class JournalController {
         }
 
         // En rettelse, der ikke ændrer noget, giver kun en tom version
-        if (DemoData.sameText(note, journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
+        if (JournalService.sameText(note, journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
                 journalEntryForm.getTreatment(), journalEntryForm.getPlan())) {
             result.reject("unchanged", "Rettelsen er magen til den nuværende tekst. Ret mindst ét felt.");
         }
@@ -186,7 +191,7 @@ public class JournalController {
             return "journal-entry-form";
         }
 
-        data.addCorrection(noteId, journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
+        journalService.addCorrection(noteId, journalEntryForm.getSymptoms(), journalEntryForm.getObservations(),
             journalEntryForm.getTreatment(), journalEntryForm.getPlan(), journalEntryForm.getReason());
 
         redirect.addFlashAttribute("message", "Rettelsen er gemt som en ny version.");
@@ -197,8 +202,8 @@ public class JournalController {
 
     // Viser alle versioner af et signeret notat, nyeste først
     @GetMapping("/{noteId}/versioner")
-    public String versions(@PathVariable long patientId,
-                           @PathVariable long noteId,
+    public String versions(@PathVariable UUID patientId,
+                           @PathVariable UUID noteId,
                            Model model,
                            RedirectAttributes redirect) {
         PatientRow patient = findPatient(patientId);
@@ -211,7 +216,7 @@ public class JournalController {
 
         model.addAttribute("patient", patient);
         model.addAttribute("note", note);
-        model.addAttribute("versions", data.versionsFor(noteId));
+        model.addAttribute("versions", journalService.versionsFor(noteId));
         return "note-versions";
     }
 
@@ -237,18 +242,18 @@ public class JournalController {
         return form;
     }
 
-    private PatientRow findPatient(long patientId) {
-        return data.patient(patientId)
+    private PatientRow findPatient(UUID patientId) {
+        return patientService.patient(patientId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Patienten findes ikke"));
     }
 
-    private NoteView findNote(long patientId, long noteId) {
-        return data.findNote(patientId, noteId)
+    private NoteView findNote(UUID patientId, UUID noteId) {
+        return journalService.findNote(patientId, noteId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Notatet findes ikke"));
     }
 
     // Tilbage til journalen med notatet valgt
-    private static String redirectToNote(long patientId, long noteId) {
+    private static String redirectToNote(UUID patientId, UUID noteId) {
         return "redirect:/patienter/" + patientId + "?notat=" + noteId;
     }
 

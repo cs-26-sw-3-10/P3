@@ -12,11 +12,11 @@
 
 <body>
   <nav th:fragment="sidebar(active)" class="sidebar">
-
-<a class="logo" th:href="@{/}" aria-label="Gå til kalenderen">
-    <img th:src="@{/images/tinas-logo.png}" alt="Tinas-KST">
+  <!-- Logoet fører til kalenderen -->
+  <a class="logo" th:href="@{/kalender}" title="Gå til kalenderen">
+    <img th:src="@{/images/tinas-logo.png}" alt="Tinas-KST logo">
     <span>Tinas-KST</span>
-</a>
+  </a>
 
 <!--kalenderen i sidebaren-->
  <a th:href="@{/kalender}"

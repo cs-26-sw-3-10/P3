@@ -45,8 +45,86 @@
 
   </header>
 
-  <!-- FullCalendar -->
-  <div id="calendar"></div>
+  <div class="calendar-layout">
+
+    <!-- FullCalendar -->
+    <div id="calendar"></div>
+
+    <!-- Sidepanel med den valgte aftale. Udfyldes af calendar.js, når man klikker på en aftale. -->
+    <aside class="appointment-panel" id="appointmentPanel" aria-live="polite">
+      <p class="panel-label">Valgt aftale</p>
+
+      <p class="panel-empty" id="panelEmpty">Klik på en aftale i kalenderen for at se den her.</p>
+
+      <div id="panelContent" hidden>
+        <h2 class="panel-patient" id="panelPatient">Patient</h2>
+        <p class="panel-time" id="panelTime">Tidspunkt</p>
+        <span class="panel-status" id="panelStatus">Planlagt</span>
+        <p class="panel-reminder" id="panelReminder" hidden></p>
+
+        <a class="button primary panel-journal" id="panelJournal" href="#">Åbn journal</a>
+
+        <!-- Flyt aftale: kun for planlagte aftaler -->
+        <button type="button" class="panel-move-button" id="startMoveAppointment">Flyt aftale</button>
+
+        <form class="move-form" id="moveForm" hidden>
+          <div class="booking-row">
+            <div class="field">
+              <label for="moveDate">Ny dato</label>
+              <input type="date" id="moveDate" required>
+            </div>
+            <div class="field">
+              <label for="moveTime">Nyt tidspunkt</label>
+              <input type="time" id="moveTime" min="06:00" max="21:45" step="900" required>
+            </div>
+          </div>
+          <div class="field">
+            <label for="moveDuration">Varighed</label>
+            <select id="moveDuration">
+              <option value="30">30 minutter</option>
+              <option value="60">60 minutter</option>
+              <option value="90">90 minutter</option>
+            </select>
+          </div>
+          <p class="panel-note">Får patienten SMS-påmindelser, sendes en ny før det nye tidspunkt.</p>
+          <div class="booking-actions">
+            <button type="button" id="cancelMoveAppointment">Fortryd</button>
+            <button type="submit" class="button primary">Flyt</button>
+          </div>
+        </form>
+
+        <!-- Status gemmes, så snart der klikkes -->
+        <div class="panel-statuses" role="group" aria-label="Skift status">
+          <button type="button" class="status-button" data-status="Planlagt">
+            <span class="legend-dot planned"></span> Planlagt
+          </button>
+          <button type="button" class="status-button" data-status="Færdig">
+            <span class="legend-dot done"></span> Færdig
+          </button>
+          <button type="button" class="status-button" data-status="Aflyst">
+            <span class="legend-dot cancelled"></span> Aflys
+          </button>
+        </div>
+
+        <p class="error" id="panelError" hidden></p>
+
+        <button type="button" class="delete-link" id="startDeleteAppointment">Slet aftale</button>
+
+        <!-- Bekræft sletning -->
+        <div id="deleteWarning" class="delete-warning" hidden>
+          <p>Slet aftalen helt? Brug kun det til aftaler, der er oprettet ved en fejl. Ellers aflys den.</p>
+          <div class="booking-actions">
+            <button type="button" id="cancelDeleteAppointment">Fortryd</button>
+            <button type="button" id="confirmDeleteAppointment" class="delete-button">Ja, slet</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- CSRF-token, som kalenderens script sender med, når der gemmes -->
+  <input type="hidden" id="csrfToken" th:name="${_csrf.parameterName}" th:value="${_csrf.token}">
 
 <!-- Bookingvindue -->
 <dialog id="bookingDialog" class="booking-dialog">
@@ -61,14 +139,13 @@
     <!-- Vælg patient -->
     <div class="field">
       <label for="bookingPatient">Patient</label>
+      <!-- Patienter fra databasen (ikke afsluttede). ?patient=... vælger en på forhånd. -->
       <select id="bookingPatient" required>
         <option value="">Vælg patient</option>
-        <option value="Patient A">Patient A</option>
-        <option value="Patient B">Patient B</option>
-        <option value="Patient C">Patient C</option>
-        <option value="Patient D">Patient D</option>
-        <option value="Patient E">Patient E</option>
-        <option value="Patient F">Patient F</option>
+        <option th:each="p : ${patients}"
+                th:value="${p.id}"
+                th:text="${p.name}"
+                th:selected="${p.id == selectedPatient}">Patient</option>
       </select>
     </div>
 
@@ -89,8 +166,8 @@
         <input type="time"
                id="bookingTime"
                value="09:00"
-               min="08:00"
-               max="16:30"
+               min="06:00"
+               max="21:45"
                step="60"
                required>
     </div>
@@ -101,13 +178,17 @@
         <input type="time"
                id="bookingEndTime"
                value="10:00"
-               min="08:30"
-               max="17:00"
+               min="06:00"
+               max="21:45"
                step="60"
                required>
     </div>
 
 </div>
+
+
+<!-- Fejl fra serveren, fx hvis tiden overlapper -->
+<p class="error" id="bookingError" hidden></p>
 
 <!-- Knapper UNDER dato og tidspunkter -->
 <div class="booking-actions">
@@ -124,83 +205,6 @@
 
 
   </form>
-
-</dialog>
-
-
-<!-- Vindue til at administrere en aftale -->
-<dialog id="appointmentDialog"
-        class="booking-dialog appointment-dialog">
-
-  <div class="booking-header">
-    <h2>Administrer aftale</h2>
-    <p id="appointmentDetails"></p>
-  </div>
-
-  <!-- Vælg aftalens status -->
-  <fieldset class="appointment-statuses">
-    <legend>Vælg status</legend>
-
-    <label class="appointment-option">
-      <input type="radio" name="appointmentStatus"
-             value="Planlagt">
-      <span class="legend-dot planned"></span>
-      <span>Planlagt</span>
-    </label>
-
-    <label class="appointment-option">
-      <input type="radio" name="appointmentStatus"
-             value="Færdig">
-      <span class="legend-dot done"></span>
-      <span>Færdig</span>
-    </label>
-
-    <label class="appointment-option">
-      <input type="radio" name="appointmentStatus"
-             value="Aflyst">
-      <span class="legend-dot cancelled"></span>
-      <span>Aflyst</span>
-    </label>
-
-  </fieldset>
-
-  <!-- Almindelige handlinger -->
-  <div id="appointmentActions" class="appointment-actions">
-
-    <button type="button"
-            class="delete-link"
-            id="startDeleteAppointment">
-      Slet aftale
-    </button>
-
-    <div class="booking-actions">
-      <button type="button" id="closeAppointment">
-        Luk
-      </button>
-
-      <button type="button" class="button primary"
-              id="saveAppointment">
-        Gem status
-      </button>
-    </div>
-
-  </div>
-
-  <!-- Bekræft sletning -->
-  <div id="deleteWarning" class="delete-warning" hidden>
-    <p>Er du sikker på, at du vil slette aftalen?</p>
-
-    <div class="booking-actions">
-      <button type="button" id="cancelDeleteAppointment">
-        Fortryd
-      </button>
-
-      <button type="button" id="confirmDeleteAppointment"
-              class="delete-button">
-        Ja, slet aftalen
-      </button>
-    </div>
-  </div>
 
 </dialog>
 
@@ -630,6 +634,6 @@ if (params.get('book') === '1') {
 
 }); // Afslutter DOMContentLoaded
 
-</script>
+<script th:src="@{/js/calendar.js}"></script>
 </body>
 </html> 

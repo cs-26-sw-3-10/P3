@@ -20,14 +20,25 @@
           </span>
           · Telefon <span th:text="${patient.phone} ?: '–'">12 34 56 78</span>
         </p>
+        <p class="meta">
+          Adresse <span th:text="${patient.address.isEmpty()} ? '–' : ${patient.address.oneLine()}">Testvej 12, 9000 Aalborg</span>
+          · <span th:if="${patient.consentAt != null}">Samtykke givet <span th:text="${patient.consentAt}">05-12-2026</span></span>
+          <span th:if="${patient.consentAt == null}">Intet samtykke registreret</span>
+        </p>
+        <!-- SMS-påmindelse dagen før aftaler; kan slås til og fra her -->
+        <form class="meta sms-setting" method="post" th:action="@{/patienter/{id}/sms(id=${patient.id})}">
+          SMS-påmindelser: <strong th:text="${smsReminders} ? 'Til' : 'Fra'">Fra</strong>
+          <input type="hidden" name="on" th:value="${!smsReminders}">
+          <button type="submit" class="link-button" th:text="${smsReminders} ? 'Slå fra' : 'Slå til'">Slå til</button>
+        </form>
       </div>
       <div class="actions">
-        <!-- Book tid og PDF bygges senere -->
      <a class="button"
-   th:href="@{/kalender(book=1)}">
+   th:href="@{/kalender(book=1, patient=${patient.id})}">
     Book tid
 </a>
-        <a class="button" href="#">Eksportér PDF</a>
+        <!-- Henter journalen som Word-fil (kun signerede notater) -->
+        <a class="button" th:href="@{/patienter/{id}/eksport(id=${patient.id})}">Eksportér Word</a>
         <a class="button primary" th:href="@{/patienter/{id}/notater/ny(id=${patient.id})}">+ Nyt notat</a>
       </div>
     </header>
@@ -96,7 +107,7 @@
             </span>
             <div class="actions">
               <a class="button" th:if="${selected.corrected()}"
-                 th:href="@{/patienter/{p}/notater/{n}/versioner(p=${patient.id}, n=${selected.id})}">Vis rettelser</a>
+                 th:href="@{/patienter/{p}/notater/{n}/versioner(p=${patient.id}, n=${selected.id})}">Historik</a>
               <a class="button"
                  th:href="@{/patienter/{p}/notater/{n}/ret(p=${patient.id}, n=${selected.id})}">Tilføj rettelse</a>
             </div>

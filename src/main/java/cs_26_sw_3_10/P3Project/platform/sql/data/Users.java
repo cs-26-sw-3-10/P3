@@ -15,13 +15,18 @@ public class Users extends TableData {
      */
     public String name;
     /**
-     * The sha256 encrypted password (Is required to be exactly 66 characters long)
+     * Kodeordet som bcrypt-hash ({bcrypt}...), se UserService
      */
     public String password;
     /**
-     * Authenticator application token
+     * Authenticator application token (2FA-hemmeligheden). Krypteret i databasen.
      */
+    @Encrypted
     public String totpsecret;
+
+    /** Bruges af SqlHandler.Select, som udfylder felterne bagefter */
+    public Users() {
+    }
 
     public Users(UUID id, String name, String password, String totpsecret) {
         this.id = id;
