@@ -20,7 +20,7 @@ services:
     working_dir: /app
     volumes:
       - ./:/app
-    command: ./mvnw test #spring-boot:run #This command starts the java program
+    command: ./mvnw spring-boot:run #This command starts the java program
     environment:
       TZ: Europe/Copenhagen
   postgres:
