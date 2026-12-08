@@ -12,6 +12,7 @@
   <nav th:replace="~{fragments/layout :: sidebar('kalender')}"></nav>
 
 
+
 <main>
   <header class="page-header">
 
@@ -75,16 +76,17 @@
             </div>
             <div class="field">
               <label for="moveTime">Nyt tidspunkt</label>
-              <input type="time" id="moveTime" min="06:00" max="21:45" step="900" required>
+              <input type="time" id="moveTime" min="06:00" max="21:45" step="60" required>
             </div>
-          </div>
-          <div class="field">
-            <label for="moveDuration">Varighed</label>
-            <select id="moveDuration">
-              <option value="30">30 minutter</option>
-              <option value="60">60 minutter</option>
-              <option value="90">90 minutter</option>
-            </select>
+         <div class="field">
+    <label for="moveEndTime">Nyt sluttidspunkt</label>
+    <input type="time"
+           id="moveEndTime"
+           min="06:00"
+           max="21:45"
+           step="60"
+           required>
+         </div>
           </div>
           <p class="panel-note">Får patienten SMS-påmindelser, sendes en ny før det nye tidspunkt.</p>
           <div class="booking-actions">
@@ -140,7 +142,7 @@
     <div class="field">
       <label for="bookingPatient">Patient</label>
       <!-- Patienter fra databasen (ikke afsluttede). ?patient=... vælger en på forhånd. -->
-      <select id="bookingPatient" required>
+      <select id="bookingPatient">
         <option value="">Vælg patient</option>
         <option th:each="p : ${patients}"
                 th:value="${p.id}"
@@ -186,7 +188,6 @@
 
 </div>
 
-
 <!-- Fejl fra serveren, fx hvis tiden overlapper -->
 <p class="error" id="bookingError" hidden></p>
 
@@ -203,437 +204,61 @@
 
 </div>
 
-
   </form>
 
 </dialog>
 
 
+<!-- Bekræft flytning af aftale -->
+<dialog id="moveConfirmDialog"
+        class="booking-dialog move-confirm-dialog">
+
+    <form method="dialog" class="booking-form">
+
+        <div class="booking-header">
+            <h2>Flyt aftale?</h2>
+            <p id="moveConfirmPatient"></p>
+        </div>
+
+        <div class="move-confirm-details">
+
+            <div>
+                <span>Nuværende tidspunkt</span>
+                <strong id="moveConfirmFrom"></strong>
+            </div>
+
+            <div>
+                <span>Nyt tidspunkt</span>
+                <strong id="moveConfirmTo"></strong>
+            </div>
+
+        </div>
+
+        <div class="booking-actions">
+
+            <button type="submit" value="cancel">
+                Annuller
+            </button>
+
+            <button type="submit"
+                    value="confirm"
+                    class="button primary">
+                Ja, flyt aftale
+            </button>
+
+        </div>
+
+    </form>
+</dialog>
+
 </main>
-
-
   <!-- FullCalendar bibliotek -->
   <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js"></script>
 
   <!-- Dansk sprog -->
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.22/locales-all.global.min.js"></script>
 
-  <script>
-    document.addEventListener('DOMContentLoaded', function() {
-
-      const calendarEl = document.getElementById('calendar');
-      let selectedAppointment = null;
-
-
-function addViewIcons() {
-
-  const icons = [
-    [
-      '.fc-dayGridMonth-button',
-      '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01"/>'
-    ],
-    [
-      '.fc-timeGridWeek-button',
-      '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18M7 14h10M7 18h10"/>'
-    ],
-    [
-      '.fc-timeGridDay-button',
-      '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/>'
-    ]
-  ];
-
-  icons.forEach(function([selector, drawing]) {
-    const button = calendarEl.querySelector(selector);
-
-    // Undgå at tilføje samme ikon flere gange
-    if (!button || button.querySelector('.kst-view-icon')) return;
-
-    button.insertAdjacentHTML('afterbegin', `
-      <svg class="kst-view-icon"
-           viewBox="0 0 24 24"
-           fill="none"
-           stroke="currentColor"
-           stroke-width="2"
-           stroke-linecap="round"
-           stroke-linejoin="round"
-           aria-hidden="true">
-        ${drawing}
-      </svg>
-    `);
-  });
-}
-
-
-      // Beregner ISO-ugenummeret ud fra en dato
-      function getISOWeek(date) {
-        const d = new Date(Date.UTC(
-          date.getFullYear(),
-          date.getMonth(),
-          date.getDate()
-        ));
-
-        d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
-
-        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
-
-        return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
-      }
-
-      // Opret FullCalendar
-      const calendar = new FullCalendar.Calendar(calendarEl, {
-
-        selectable: true,
-selectMirror: true,
-selectOverlap: false,
-snapDuration: '00:10:00',
-
-select: function(info) {
-
-    const start = info.start;
-    const end = info.end;
-
-    // Formatér dato og tid
-    const pad = n => String(n).padStart(2, '0');
-
-    const date =
-        `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(start.getDate())}`;
-
-    const startTime =
-        `${pad(start.getHours())}:${pad(start.getMinutes())}`;
-
-    const endTime =
-        `${pad(end.getHours())}:${pad(end.getMinutes())}`;
-
-    // Kun tidsmarkeringer i uge- og dagsvisning
-    if (info.allDay) {
-        calendar.unselect();
-        return;
-    }
-
-    // Nulstil formularen
-    bookingForm.reset();
-
-    // Udfyld felterne automatisk
-    bookingDate.value = date;
-
-    document.getElementById('bookingTime').value = startTime;
-    document.getElementById('bookingEndTime').value = endTime;
-
-    // Åbn bookingvinduet
-    bookingDialog.showModal();
-
-    calendar.unselect();
-},
-
-        // Generelle indstillinger
-        initialView: 'timeGridWeek',
-        locale: 'da',
-        firstDay: 1,
-        weekends: false,
-        height: 'auto',
-        expandRows: true,
-        nowIndicator: true,
-        allDaySlot: false,
-
-        // Tidsintervaller
-        slotMinTime: '08:00:00',
-        slotMaxTime: '17:00:00',
-        slotDuration: '00:30:00',
-
-        slotLabelFormat: {
-          hour: '2-digit',
-          minute: '2-digit',
-          hour12: false
-        },
-
-        // Navigation
-        headerToolbar: {
-          left: 'prev,next today',
-          center: 'title',
-          right: 'dayGridMonth,timeGridWeek,timeGridDay'
-        },
-
-        buttonText: {
-          today: 'I dag',
-          month: 'Måned',
-          week: 'Uge',
-          day: 'Dag'
-        },
-
-        // Ugenummer og datointerval
-        datesSet: function(info) {
-    addViewIcons();
-
-    const title = calendarEl.querySelector('.fc-toolbar-title');
-
-          if (!title) return;
-
-          // Standardtitel i måned- og dagsvisning
-          if (info.view.type !== 'timeGridWeek') {
-            title.textContent = info.view.title;
-            title.classList.remove('kst-week-title');
-            return;
-          }
-
-          const week = getISOWeek(info.view.currentStart);
-
-          const lastDay = new Date(info.view.currentEnd);
-          lastDay.setDate(lastDay.getDate() - 1);
-
-          const weekText = document.createElement('span');
-          weekText.className = 'kst-week-number';
-          weekText.textContent = 'Uge ' + week;
-
-          const dateText = document.createElement('small');
-          dateText.className = 'kst-week-range';
-
-          dateText.textContent = new Intl.DateTimeFormat('da-DK', {
-            day: 'numeric',
-            month: 'long',
-            year: 'numeric'
-          }).formatRange(info.view.currentStart, lastDay);
-
-          title.replaceChildren(weekText, dateText);
-          title.classList.add('kst-week-title');
-        },
-
-        // CSS-klasser baseret på aftalens status
-        eventClassNames: function(info) {
-    const status = info.event.extendedProps.status;
-
-    if (status === 'Færdig') {
-        return ['kst-event', 'kst-done'];
-    }
-
-    if (status === 'Aflyst') {
-        return ['kst-event', 'kst-cancelled'];
-    }
-
-    return ['kst-event'];
-},
-
-        // Opbygning af aftalekort
-        eventContent: function(info) { 
-          const card = document.createElement('div');
-          card.className = 'kst-card';
-
-          const time = document.createElement('div');
-          time.className = 'kst-card-time';
-          time.textContent = info.timeText;
-
-          const patient = document.createElement('div');
-          patient.className = 'kst-card-patient';
-          patient.textContent = info.event.title;
-
-          const status = document.createElement('span');
-          status.className = 'kst-card-status';
-          status.textContent = info.event.extendedProps.status || 'Planlagt';
-
-          card.append(time, patient, status);
-
-          return { domNodes: [card] };
-        },
-
-
-eventClick: function(info) {
-    info.jsEvent.preventDefault();
-
-    // Gem den aftale Tina har klikket på
-    selectedAppointment = info.event;
-
-    const start = info.event.start;
-    const end = info.event.end;
-
-    // Formater dato og tidspunkt
-    const date = start.toLocaleDateString('da-DK', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long'
-    });
-
-    const startTime = start.toLocaleTimeString('da-DK', {
-        hour: '2-digit',
-        minute: '2-digit'
-    });
-
-    const endTime = end ? end.toLocaleTimeString('da-DK', {
-        hour: '2-digit',
-        minute: '2-digit'
-    }) : '';
-
-    // Vis oplysninger i vinduet
-    document.getElementById('appointmentDetails').textContent =
-        `${info.event.title} · ${date} · ${startTime}–${endTime}`;
-
-    // Find aftalens nuværende status
-    const status = info.event.extendedProps.status || 'Planlagt';
-
-    document.querySelectorAll(
-        'input[name="appointmentStatus"]'
-    ).forEach(function(input) {
-        input.checked = input.value === status;
-    });
-
-    // Vis normale knapper og skjul slettebekræftelse
-    document.getElementById('appointmentActions').hidden = false;
-    document.getElementById('deleteWarning').hidden = true;
-
-    // Åbn vinduet
-    document.getElementById('appointmentDialog').showModal();
-},
-      });
-// Find aftalevinduet
-const appointmentDialog =
-    document.getElementById('appointmentDialog');
-
-const appointmentActions =
-    document.getElementById('appointmentActions');
-
-const deleteWarning =
-    document.getElementById('deleteWarning');
-
-
-// Luk vinduet
-document.getElementById('closeAppointment')
-    .addEventListener('click', function() {
-        appointmentDialog.close();
-    });
-
-
-// Gem den valgte status
-document.getElementById('saveAppointment')
-    .addEventListener('click', function() {
-
-        const selectedStatus = document.querySelector(
-            'input[name="appointmentStatus"]:checked'
-        );
-
-        if (!selectedAppointment || !selectedStatus) return;
-
-        selectedAppointment.setExtendedProp(
-            'status',
-            selectedStatus.value
-        );
-
-        appointmentDialog.close();
-    });
-
-
-// Vis bekræftelse før sletning
-document.getElementById('startDeleteAppointment')
-    .addEventListener('click', function() {
-        appointmentActions.hidden = true;
-        deleteWarning.hidden = false;
-    });
-
-
-// Fortryd sletning
-document.getElementById('cancelDeleteAppointment')
-    .addEventListener('click', function() {
-        deleteWarning.hidden = true;
-        appointmentActions.hidden = false;
-    });
-
-
-// Slet aftalen
-document.getElementById('confirmDeleteAppointment')
-    .addEventListener('click', function() {
-
-        if (!selectedAppointment) return;
-
-        selectedAppointment.remove();
-        selectedAppointment = null;
-
-        appointmentDialog.close();
-    });
-
-
-// HTML-elementer til bookingvinduet
-const bookingDialog = document.getElementById('bookingDialog');
-const bookingForm = document.getElementById('bookingForm');
-const bookingDate = document.getElementById('bookingDate');
-
-// Åbn bookingvinduet manuelt
-    document.getElementById('openBookingModal').addEventListener('click', function() {
-
-    bookingForm.reset();
-
-    const date = calendar.getDate();
-
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-
-    bookingDate.value = `${year}-${month}-${day}`;
-
-    bookingDialog.showModal();
-  });
-
-// Luk bookingvinduet
-document.getElementById('cancelBooking').addEventListener('click', function() {
-    bookingDialog.close();
-});
-
-// Opret aftale
-bookingForm.addEventListener('submit', function(event) {
-    event.preventDefault();
-
-    const patient = document.getElementById('bookingPatient').value;
-    const date = bookingDate.value;
-    const time = document.getElementById('bookingTime').value;
-    const endTime = document.getElementById('bookingEndTime').value;
-
-  const start = new Date(`${date}T${time}`);
-  const end = new Date(`${date}T${endTime}`);
-
-  // Sluttidspunkt skal være efter starttidspunkt
-if (end <= start) {
-    alert('Sluttidspunktet skal være efter starttidspunktet.');
-    return;
-}
-
-    // Kontrollér at aftalen ligger mellem 08 og 17
-    const closingTime = new Date(`${date}T17:00`);
-
-    if (start.getHours() < 8 || end > closingTime) {
-        alert('Aftalen skal ligge mellem kl. 08:00 og 17:00.');
-        return;
-    }
-
-    // Tilføj aftalen til FullCalendar
-    calendar.addEvent({
-        title: patient,
-        start: start,
-        end: end,
-        extendedProps: {
-            status: 'Planlagt'
-        }
-    });
-
-// Vis ugen hvor aftalen ligger
-    calendar.changeView('timeGridWeek', start);
-
-    // Luk bookingvinduet og nulstil formularen
-    bookingDialog.close();
-    bookingForm.reset();
-
-}); // Afslutter bookingForm submit
-
-
-// Vis kalenderen, efter alle knapper er registreret
-calendar.render();
-addViewIcons();
-
-
-// Åbn bookingvinduet automatisk fra patientsiden
-const params = new URLSearchParams(window.location.search);
-
-if (params.get('book') === '1') {
-    document.getElementById('openBookingModal').click();
-}
-
-}); // Afslutter DOMContentLoaded
-
+  
 <script th:src="@{/js/calendar.js}"></script>
 </body>
 </html> 

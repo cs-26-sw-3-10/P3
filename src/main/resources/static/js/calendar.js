@@ -146,6 +146,61 @@ button.insertAdjacentHTML('afterbegin', `
     nowIndicator: true,
     allDaySlot: false,
 
+    // Tillad at markere et tidsrum med musen
+    selectable: true,
+    selectMirror: true,
+    selectOverlap: false,
+    snapDuration: '00:10:00',
+
+    select: function(info) {
+        if (info.allDay) return;
+
+        // Åbn booking med det valgte starttidspunkt
+        openBooking(info.start, info.start);
+
+        // Udfyld sluttidspunktet fra markeringen
+        bookingEndTime.value = toTimeInput(info.end);
+
+        // Fjern markeringen
+        calendar.unselect();
+    },
+
+
+    // Tillad at flytte eksisterende aftaler
+    editable: true,
+
+    // Varigheden ændres ikke ved at trække i kanten
+    eventDurationEditable: false,
+
+    // Undgå at lægge aftaler oven på hinanden
+    eventOverlap: false,
+
+    // Bestem hvor aftaler må flyttes hen
+    eventAllow: function(dropInfo, draggedEvent) {
+        const start = dropInfo.start;
+        const end = dropInfo.end;
+
+        // Kun planlagte aftaler kan flyttes
+        if (draggedEvent.extendedProps.status !== 'Planlagt') {
+            return false;
+        }
+
+        // Ingen heldagsaftaler eller søndage
+        if (dropInfo.allDay || !start || !end ||
+            start.getDay() === 0 ||
+            start.toDateString() !== end.toDateString()) {
+            return false;
+        }
+
+        const date = toDateInput(start);
+
+        return (
+            start >= new Date(`${date}T06:00`) &&
+            end <= new Date(`${date}T21:45`)
+        );
+    },
+
+
     // Tidsintervaller. Udvides af fitHours, hvis der er aftaler udenfor.
     slotMinTime: '08:00:00',
     slotMaxTime: '17:00:00',
@@ -261,11 +316,89 @@ button.insertAdjacentHTML('afterbegin', `
       return { domNodes: [card] };
     },
 
-    // Klik på en aftale: vis den i sidepanelet
+   
+    // Klik på en aftale viser sidepanelet
     eventClick: function(info) {
-      info.jsEvent.preventDefault();
-      selectAppointment(info.event);
+        info.jsEvent.preventDefault();
+        selectAppointment(info.event);
+    },
+
+    // Når Tina trækker og slipper en aftale
+    eventDrop: async function(info) {
+        const appointment = info.event;
+
+        const start = appointment.start;
+        const end = appointment.end;
+        const oldStart = info.oldEvent.start;
+
+        if (!start || !end) {
+            info.revert();
+            return;
+        }
+
+        const date = toDateInput(start);
+        const time = toTimeInput(start);
+        const minutes = Math.round((end - start) / 60000);
+
+        const oldDate = oldStart.toLocaleDateString('da-DK');
+        const newDate = start.toLocaleDateString('da-DK');
+
+        // Bed Tina bekræfte flytningen
+        
+const dialog = document.getElementById('moveConfirmDialog');
+
+// Udfyld information om flytningen
+document.getElementById('moveConfirmPatient').textContent =
+    `Er du sikker på, at du vil flytte ${appointment.title}?`;
+
+document.getElementById('moveConfirmFrom').textContent =
+    `${oldDate} kl. ${toTimeInput(oldStart)}`;
+
+document.getElementById('moveConfirmTo').textContent =
+    `${newDate} kl. ${time}`;
+
+// Åbn vores eget bekræftelsesvindue
+dialog.returnValue = 'cancel';
+
+const confirmed = await new Promise(resolve => {
+    dialog.addEventListener('close', function() {
+        resolve(dialog.returnValue === 'confirm');
+    }, { once: true });
+
+    dialog.showModal();
+});
+
+
+        // Annuller: flyt aftalen tilbage
+        if (!confirmed) {
+            info.revert();
+            return;
+        }
+
+        // Gem flytningen i databasen
+        try {
+            await post(
+                `/kalender/aftaler/${appointment.id}/flyt`,
+                {
+                    date: date,
+                    time: time,
+                    minutes: minutes
+                }
+            );
+
+            // Hent de gemte aftaler igen
+            calendar.refetchEvents();
+
+        } catch (error) {
+            // Flyt tilbage, hvis serveren afviser
+            info.revert();
+
+            window.alert(
+                'Aftalen kunne ikke flyttes: ' + error.message
+            );
+        }
     }
+
   });
 
 
@@ -400,31 +533,30 @@ button.insertAdjacentHTML('afterbegin', `
   const moveForm = document.getElementById('moveForm');
   const moveDate = document.getElementById('moveDate');
   const moveTime = document.getElementById('moveTime');
-  const moveDuration = document.getElementById('moveDuration');
+  const moveEndTime = document.getElementById('moveEndTime');
 
   // Åbner formularen udfyldt med aftalens nuværende dato, tid og varighed
-  moveButton.addEventListener('click', function() {
+  
+    moveButton.addEventListener('click', function() {
     const event = selectedAppointment;
     if (!event) return;
 
+    // Udfyld nuværende dato og starttidspunkt
     moveDate.value = toDateInput(event.start);
     moveTime.value = toTimeInput(event.start);
 
-    // Varigheden i minutter. Er den ikke 30, 60 eller 90, tilføjes den som valgmulighed.
-    const minutes = event.end ? Math.round((event.end - event.start) / 60000) : 60;
-    moveDuration.querySelectorAll('option.custom').forEach(function(o) { o.remove(); });
-    if (![...moveDuration.options].some(function(o) { return Number(o.value) === minutes; })) {
-      const option = new Option(`${minutes} minutter`, minutes);
-      option.className = 'custom';
-      moveDuration.add(option);
-    }
-    moveDuration.value = String(minutes);
+    // Udfyld nuværende sluttidspunkt
+    const end = event.end ||
+        new Date(event.start.getTime() + 60 * 60000);
+
+    moveEndTime.value = toTimeInput(end);
 
     panelError.hidden = true;
     moveButton.hidden = true;
     moveForm.hidden = false;
     moveDate.focus();
-  });
+});
+
 
   function closeMoveForm() {
     moveForm.hidden = true;
@@ -436,34 +568,73 @@ button.insertAdjacentHTML('afterbegin', `
     showAppointment();
   });
 
-  // Gem det nye tidspunkt. Aftalen beholder sit id, så den forbliver valgt i panelet.
+  
+  // Gem det nye tidspunkt i databasen
   moveForm.addEventListener('submit', async function(e) {
     e.preventDefault();
+
     if (!selectedAppointment) return;
 
     const date = moveDate.value;
-    if (new Date(`${date}T${moveTime.value}`).getDay() === 0) {
-      showPanelError('Der kan ikke bookes tider om søndagen.');
+
+    // Hent start- og sluttidspunkt
+    const start = new Date(`${date}T${moveTime.value}`);
+    const end = new Date(`${date}T${moveEndTime.value}`);
+
+    // Beregn varigheden i minutter
+    const minutes = (end - start) / 60000;
+
+    // Kontrollér at sluttidspunktet ligger efter start
+    if (!Number.isFinite(minutes) || minutes <= 0) {
+      showPanelError(
+        'Sluttidspunktet skal være efter starttidspunktet.'
+      );
       return;
     }
 
+    // Kontrollér tilladte tidspunkter
+    const openingTime = new Date(`${date}T06:00`);
+    const closingTime = new Date(`${date}T21:45`);
+
+    if (start < openingTime || end > closingTime) {
+      showPanelError(
+        'Aftalen skal ligge mellem kl. 06:00 og 21:45.'
+      );
+      return;
+    }
+
+    // Ingen bookinger om søndagen
+    if (start.getDay() === 0) {
+      showPanelError(
+        'Der kan ikke bookes tider om søndagen.'
+      );
+      return;
+    }
+
+    // Gem flytningen i databasen
     try {
-      await post(`/kalender/aftaler/${selectedAppointment.id}/flyt`, {
-        date: date,
-        time: moveTime.value,
-        minutes: moveDuration.value
-      });
+      await post(
+        `/kalender/aftaler/${selectedAppointment.id}/flyt`,
+        {
+          date: date,
+          time: moveTime.value,
+          minutes: minutes
+        }
+      );
     } catch (err) {
       showPanelError(err.message);
       return;
     }
 
+    // Luk flytteformularen
     panelError.hidden = true;
     closeMoveForm();
-    // Vis ugen, aftalen er flyttet til; panelet opdateres, når aftalerne er hentet igen
+
+    // Opdater kalenderen
     calendar.gotoDate(date);
     calendar.refetchEvents();
-  });
+
+  }); // Afslutter moveForm submit
 
 
   // Vis bekræftelse før sletning
@@ -494,21 +665,36 @@ button.insertAdjacentHTML('afterbegin', `
 
 
   // ------------------------------------------------------------ book tid
-
+    
   const bookingDialog = document.getElementById('bookingDialog');
   const bookingForm = document.getElementById('bookingForm');
   const bookingDate = document.getElementById('bookingDate');
   const bookingTime = document.getElementById('bookingTime');
+  const bookingEndTime = document.getElementById('bookingEndTime');
   const bookingError = document.getElementById('bookingError');
 
+
   // Åbner bookingvinduet med en dato og evt. et tidspunkt udfyldt
-  function openBooking(date, time) {
-    bookingForm.reset(); // patienten fra ?patient=... bliver valgt igen
+  
+function openBooking(date, time) {
+    bookingForm.reset();
+
     bookingDate.value = toDateInput(date);
     bookingTime.value = time ? toTimeInput(time) : '09:00';
+
+    // Standardvarighed på 60 minutter
+    const start = new Date(
+        `${bookingDate.value}T${bookingTime.value}`
+    );
+
+    const end = new Date(start.getTime() + 60 * 60000);
+
+    bookingEndTime.value = toTimeInput(end);
+
     bookingError.hidden = true;
     bookingDialog.showModal();
-  }
+}
+
 
   function showBookingError(message) {
     bookingError.textContent = message;
@@ -525,37 +711,75 @@ button.insertAdjacentHTML('afterbegin', `
     bookingDialog.close();
   });
 
+  
   // Opret aftale i databasen
   bookingForm.addEventListener('submit', async function(event) {
     event.preventDefault();
 
     const date = bookingDate.value;
     const time = bookingTime.value;
+    const endTime = bookingEndTime.value;
 
-    // Kalenderen viser mandag til lørdag, så der kan ikke bookes om søndagen
-    if (new Date(`${date}T${time}`).getDay() === 0) {
-      showBookingError('Der kan ikke bookes tider om søndagen.');
+    // Beregn start- og sluttidspunkt
+    const start = new Date(`${date}T${time}`);
+    const end = new Date(`${date}T${endTime}`);
+
+    // Beregn behandlingens varighed i minutter
+    const minutes = (end - start) / 60000;
+
+    // Kontrollér at sluttidspunktet er efter start
+    if (!Number.isFinite(minutes) || minutes <= 0) {
+      showBookingError(
+        'Sluttidspunktet skal være efter starttidspunktet.'
+      );
       return;
     }
+
+    // Kontrollér de tilladte tidspunkter
+    const openingTime = new Date(`${date}T06:00`);
+    const closingTime = new Date(`${date}T21:45`);
+
+    if (start < openingTime || end > closingTime) {
+      showBookingError(
+        'Aftalen skal ligge mellem kl. 06:00 og 21:45.'
+      );
+      return;
+    }
+
+    // Der kan ikke bookes om søndagen
+    if (start.getDay() === 0) {
+      showBookingError(
+        'Der kan ikke bookes tider om søndagen.'
+      );
+      return;
+    }
+
+    bookingError.hidden = true;
+
+    
+    // Gem aftalen i databasen
+    const patientId = document.getElementById('bookingPatient').value;
 
     try {
-      await post('/kalender/aftaler', {
-        patientId: document.getElementById('bookingPatient').value,
-        date: date,
-        time: time,
-        minutes: document.getElementById('bookingDuration').value
-      });
+        await post('/kalender/aftaler', {
+            ...(patientId ? { patientId: patientId } : {}),
+            date: date,
+            time: time,
+            minutes: minutes
+        });
+
     } catch (e) {
-      showBookingError(e.message);
-      return;
+        showBookingError(e.message);
+        return;
     }
 
-    // Vis ugen, hvor aftalen ligger, og hent aftalerne igen
+    // Opdater kalenderen med den nye aftale
     calendar.gotoDate(date);
     calendar.refetchEvents();
+
+    // Luk bookingvinduet
     bookingDialog.close();
   });
-
 
   // Vis kalenderen, efter alle knapper er registreret
   calendar.render();
