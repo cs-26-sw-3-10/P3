@@ -12,6 +12,7 @@
   <nav th:replace="~{fragments/layout :: sidebar('kalender')}"></nav>
 
 
+
 <main>
   <header class="page-header">
 
@@ -75,16 +76,17 @@
             </div>
             <div class="field">
               <label for="moveTime">Nyt tidspunkt</label>
-              <input type="time" id="moveTime" min="06:00" max="21:45" step="900" required>
+              <input type="time" id="moveTime" min="06:00" max="21:45" step="60" required>
             </div>
-          </div>
-          <div class="field">
-            <label for="moveDuration">Varighed</label>
-            <select id="moveDuration">
-              <option value="30">30 minutter</option>
-              <option value="60">60 minutter</option>
-              <option value="90">90 minutter</option>
-            </select>
+         <div class="field">
+    <label for="moveEndTime">Nyt sluttidspunkt</label>
+    <input type="time"
+           id="moveEndTime"
+           min="06:00"
+           max="21:45"
+           step="60"
+           required>
+         </div>
           </div>
           <p class="panel-note">Får patienten SMS-påmindelser, sendes en ny før det nye tidspunkt.</p>
           <div class="booking-actions">
@@ -140,7 +142,7 @@
     <div class="field">
       <label for="bookingPatient">Patient</label>
       <!-- Patienter fra databasen (ikke afsluttede). ?patient=... vælger en på forhånd. -->
-      <select id="bookingPatient" required>
+      <select id="bookingPatient">
         <option value="">Vælg patient</option>
         <option th:each="p : ${patients}"
                 th:value="${p.id}"
@@ -149,69 +151,114 @@
       </select>
     </div>
 
-    <div class="booking-row">
+<!-- Dato og tidspunkter -->
+<div class="booking-row">
 
-      <!-- Dato -->
-      <div class="field">
+    <!-- Dato -->
+    <div class="field">
         <label for="bookingDate">Dato</label>
         <input type="date"
-               id="bookingDate" required>
-      </div>
+               id="bookingDate"
+               required>
+    </div>
 
-      <!-- Starttidspunkt -->
-      <div class="field">
+    <!-- Starttidspunkt -->
+    <div class="field">
         <label for="bookingTime">Starttidspunkt</label>
         <input type="time"
                id="bookingTime"
                value="09:00"
                min="06:00"
                max="21:45"
-               step="900"
+               step="60"
                required>
-      </div>
-
     </div>
 
-    <!-- Varighed -->
+    <!-- Sluttidspunkt -->
     <div class="field">
-      <label for="bookingDuration">Varighed</label>
-      <select id="bookingDuration">
-        <option value="30">30 minutter</option>
-        <option value="60" selected>60 minutter</option>
-        <option value="90">90 minutter</option>
-      </select>
+        <label for="bookingEndTime">Sluttidspunkt</label>
+        <input type="time"
+               id="bookingEndTime"
+               value="10:00"
+               min="06:00"
+               max="21:45"
+               step="60"
+               required>
     </div>
 
-    <!-- Fejl fra serveren, fx at tiden overlapper en anden aftale -->
-    <p class="error" id="bookingError" hidden></p>
+</div>
 
-    <!-- Knapper -->
-    <div class="booking-actions">
-      <button type="button" id="cancelBooking">
+<!-- Fejl fra serveren, fx hvis tiden overlapper -->
+<p class="error" id="bookingError" hidden></p>
+
+<!-- Knapper UNDER dato og tidspunkter -->
+<div class="booking-actions">
+
+    <button type="button" id="cancelBooking">
         Annuller
-      </button>
+    </button>
 
-      <button type="submit" class="button primary">
+    <button type="submit" class="button primary">
         Opret aftale
-      </button>
-    </div>
+    </button>
+
+</div>
 
   </form>
 
 </dialog>
 
 
+<!-- Bekræft flytning af aftale -->
+<dialog id="moveConfirmDialog"
+        class="booking-dialog move-confirm-dialog">
+
+    <form method="dialog" class="booking-form">
+
+        <div class="booking-header">
+            <h2>Flyt aftale?</h2>
+            <p id="moveConfirmPatient"></p>
+        </div>
+
+        <div class="move-confirm-details">
+
+            <div>
+                <span>Nuværende tidspunkt</span>
+                <strong id="moveConfirmFrom"></strong>
+            </div>
+
+            <div>
+                <span>Nyt tidspunkt</span>
+                <strong id="moveConfirmTo"></strong>
+            </div>
+
+        </div>
+
+        <div class="booking-actions">
+
+            <button type="submit" value="cancel">
+                Annuller
+            </button>
+
+            <button type="submit"
+                    value="confirm"
+                    class="button primary">
+                Ja, flyt aftale
+            </button>
+
+        </div>
+
+    </form>
+</dialog>
+
 </main>
-
-
   <!-- FullCalendar bibliotek -->
   <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.22/index.global.min.js"></script>
 
   <!-- Dansk sprog -->
   <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.22/locales-all.global.min.js"></script>
 
-  <!-- Kalenderens egen kode -->
-  <script th:src="@{/js/calendar.js}"></script>
-
+  
+<script th:src="@{/js/calendar.js}"></script>
 </body>
-</html>
+</html> 
