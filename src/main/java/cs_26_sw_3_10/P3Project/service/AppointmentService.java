@@ -99,31 +99,73 @@ public class AppointmentService {
      * Opretter en aftale med status Planlagt. En inaktiv patient bliver aktiv, når der bookes
      * en aftale (jf. tilstandsdiagrammet). Begge dele gemmes i samme transaktion.
      */
-    @Transactional
-    public CalendarEvent book(UUID patientId, LocalDate date, LocalTime time, int minutes) {
-        if (patientId == null || date == null || time == null) {
-            throw new AppointmentException("Vælg patient, dato og tidspunkt.");
-        }
-        Clients client = SqlCall.execute(() -> SqlHandler.Select(Clients.class, "id = ?", patientId))
-            .stream().findFirst()
-            .orElseThrow(() -> new AppointmentException("Patienten findes ikke."));
+    
+@Transactional
+public CalendarEvent book(UUID patientId, LocalDate date,
+                          LocalTime time, int minutes) {
+
+    // Dato og tidspunkt er obligatoriske
+    if (date == null || time == null) {
+        throw new AppointmentException(
+            "Vælg dato og tidspunkt."
+        );
+    }
+
+    Clients client = null;
+
+    // Find kun patienten, hvis der er valgt en
+    if (patientId != null) {
+        client = SqlCall.execute(() ->
+            SqlHandler.Select(Clients.class, "id = ?", patientId)
+        )
+        .stream()
+        .findFirst()
+        .orElseThrow(() ->
+            new AppointmentException("Patienten findes ikke.")
+        );
+
         if ("Afsluttet".equalsIgnoreCase(client.status)) {
-            throw new AppointmentException("Patienten er afsluttet og kan ikke bookes.");
+            throw new AppointmentException(
+                "Patienten er afsluttet og kan ikke bookes."
+            );
         }
-        TimeSlot slot = freeSlot(date, time, minutes, null);
+    }
 
-        Appointments appointment = new Appointments(UUID.randomUUID(), patientId, slot.start(), slot.end(), true);
-        appointment.status = PLANNED;
-        // Databasen afviser også overlap (EX_Appointments_no_overlap), hvis en anden booking
-        // nåede at komme først
-        writeChecked(() -> SqlHandler.Insert(appointment));
+    // Kontrollér at tidspunktet er ledigt
+    TimeSlot slot = freeSlot(date, time, minutes, null);
 
+    // Opret aftalen - patientId må gerne være null
+    Appointments appointment = new Appointments(
+        UUID.randomUUID(),
+        patientId,
+        slot.start(),
+        slot.end(),
+        patientId != null
+    );
+
+    appointment.status = PLANNED;
+
+    // Gem aftalen i databasen
+    writeChecked(() -> SqlHandler.Insert(appointment));
+
+    // Aktivér kun patienten, hvis der er valgt en
+    if (patientId != null) {
         Clients activate = new Clients();
         activate.status = "Aktiv";
-        SqlCall.execute(() -> SqlHandler.Update(activate, "id = ? AND status = ?", patientId, "Inaktiv"));
 
-        return toEvent(appointment, client);
+        SqlCall.execute(() ->
+            SqlHandler.Update(
+                activate,
+                "id = ? AND status = ?",
+                patientId,
+                "Inaktiv"
+            )
+        );
     }
+
+    return toEvent(appointment, client);
+}
+
 
     /**
      * Flytter en planlagt aftale til en ny dato og et nyt tidspunkt, evt. med en ny varighed.
@@ -267,7 +309,11 @@ public class AppointmentService {
     }
 
     private static CalendarEvent toEvent(Appointments a, Clients client) {
-        String name = client == null ? "Ukendt patient" : client.name == null ? "" : client.name;
+        String name = a.clientId == null
+    ? "Reserveret tid"
+    : client == null
+        ? "Ukendt patient"
+        : client.name == null ? "" : client.name;
         String status = a.status == null ? PLANNED : a.status;
         return new CalendarEvent(a.id, name, iso(a.startTime), iso(a.endTime), status, a.clientId,
             reminderText(a, client, status));
