@@ -1673,3 +1673,46 @@ input.pin-input:focus {
 .move-confirm-dialog .booking-actions button {
     white-space: nowrap;
 }
+
+
+
+/* Mørkegrønne aftaler med en tilknyttet patient */
+#calendar .fc-event.kst-event.kst-has-patient {
+    --card-bg: #2e6044 !important;
+    --card-border: #204b32 !important;
+    --card-accent: #173926 !important;
+
+    background: var(--card-bg) !important;
+    border-color: var(--card-border) !important;
+}
+
+/* Hvid tekst, så indholdet stadig er let at læse */
+#calendar .kst-event.kst-has-patient .fc-event-main,
+#calendar .kst-event.kst-has-patient .fc-event-main * {
+    color: #ffffff !important;
+}
+
+/* Behold statusmarkeringer tydelige */
+#calendar .kst-event.kst-has-patient.kst-cancelled {
+    --card-accent: #f28a9a !important;
+}
+
+#calendar .kst-event.kst-has-patient.kst-done {
+    --card-accent: #bdc9c0 !important;
+}
+
+#patientEdit[hidden] {
+    display: none !important;
+}
+
+#patientEdit {
+    margin: 12px 0;
+}
+
+#patientEdit select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbdccd;
+    border-radius: 8px;
+    background: white;
+}

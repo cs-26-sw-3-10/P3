@@ -59,6 +59,41 @@
 
       <div id="panelContent" hidden>
         <h2 class="panel-patient" id="panelPatient">Patient</h2>
+
+<!-- Rediger patient på en eksisterende aftale -->
+<button type="button"
+        id="editPatientButton"
+        class="panel-move-button">
+    Tilknyt / skift patient
+</button>
+
+<form id="patientEdit" hidden>
+    <div class="field">
+        <label for="patientEditSelect">Vælg patient</label>
+
+        <select id="patientEditSelect">
+            <option value="">Ingen patient – reserveret tid</option>
+
+            <option th:each="p : ${patients}"
+                    th:value="${p.id}"
+                    th:text="${p.name}">
+                Patient
+            </option>
+        </select>
+    </div>
+
+    <div class="booking-actions">
+        <button type="button" id="cancelPatientEdit">
+            Fortryd
+        </button>
+
+        <button type="submit" class="button primary">
+            Gem patient
+        </button>
+    </div>
+</form>
+
+
         <p class="panel-time" id="panelTime">Tidspunkt</p>
         <span class="panel-status" id="panelStatus">Planlagt</span>
         <p class="panel-reminder" id="panelReminder" hidden></p>
