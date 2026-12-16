@@ -90,7 +90,7 @@ class AppointmentServiceTest {
             () -> appointments.book(PATIENT_A, monday, LocalTime.of(21, 30), 60));
         assertRejected("Varigheden skal være mellem 15 minutter og 8 timer.",
             () -> appointments.book(PATIENT_A, monday, LocalTime.of(10, 0), 5));
-        assertRejected("Vælg patient, dato og tidspunkt.",
+        assertRejected("Vælg dato og tidspunkt.",
             () -> appointments.book(PATIENT_A, null, LocalTime.of(10, 0), 60));
     }
 

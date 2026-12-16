@@ -1,7 +1,9 @@
 package cs_26_sw_3_10.P3Project.service;
 
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +34,10 @@ import cs_26_sw_3_10.P3Project.platform.sql.data.Clients;
  * anden har taget den. Så sender to kørende apps mod samme database ikke den samme SMS to gange.
  * Fejler afsendelsen, prøves der igen ved næste kørsel, højst 3 gange i alt.
  *
+ * Er en aftale flyttet, sendes der også en SMS om det nye tidspunkt (sendMoveNotices). Så længe
+ * den venter, holdes påmindelsen tilbage. Er aftalen i dag eller i morgen, gælder SMS'en om
+ * flytningen også som påmindelse, så patienten ikke får to beskeder lige efter hinanden.
+ *
  * SMS'en indeholder kun fornavn, klinikkens navn og tidspunktet, aldrig helbredsoplysninger.
  * Kører kun, når SMS_REMINDERS_ENABLED=true (se SmsConfig).
  */
@@ -48,6 +54,12 @@ public class AppointmentReminderService {
     private static final DateTimeFormatter WHEN =
         DateTimeFormatter.ofPattern("EEEE 'den' d. MMMM 'kl.' HH:mm", Locale.forLanguageTag("da"));
 
+    private static final DateTimeFormatter SHORT_WHEN = DateTimeFormatter.ofPattern("d/M 'kl.' HH:mm");
+
+    // En besked om flytning, der ikke er sendt et døgn efter, den skulle (fx fordi appen eller
+    // SMS'er har været slået fra), er forældet. Den sendes ikke, og påmindelsen holdes ikke tilbage.
+    private static final Duration MOVE_NOTICE_EXPIRES = Duration.ofHours(24);
+
     private final SmsSender smsSender;
     private final String clinicName;
     private final String clinicPhone;
@@ -63,6 +75,15 @@ public class AppointmentReminderService {
 
     @Scheduled(initialDelayString = "PT30S", fixedDelayString = "${SMS_REMINDERS_INTERVAL:PT5M}")
     public void scheduledRun() {
+        // Først flytninger, så en påmindelse ikke når at komme før beskeden om den nye tid
+        try {
+            int moved = sendMoveNotices();
+            if (moved > 0) {
+                log.info("Sendte {} SMS'er om flyttede aftaler", moved);
+            }
+        } catch (RuntimeException e) {
+            log.error("SMS'erne om flyttede aftaler fejlede: {}", e.getMessage());
+        }
         try {
             int sent = sendDueReminders();
             if (sent > 0) {
@@ -81,8 +102,9 @@ public class AppointmentReminderService {
                 + " AND startTime > now() + interval '1 hour'"
                 + " AND startTime <= now() + interval '24 hours'"
                 + " AND (reminderStatus IS NULL OR (reminderStatus = ? AND reminderAttempts < ?))"
+                + " AND (moveNoticeAt IS NULL OR moveNoticeAt <= ?)"
                 + " ORDER BY startTime",
-            AppointmentService.PLANNED, FAILED, MAX_ATTEMPTS));
+            AppointmentService.PLANNED, FAILED, MAX_ATTEMPTS, expiredBefore(Instant.now())));
         int sent = 0;
         for (Appointments appointment : due) {
             if (remind(appointment)) {
@@ -90,6 +112,87 @@ public class AppointmentReminderService {
             }
         }
         return sent;
+    }
+
+    /** Sender SMS om de flyttede aftaler, hvor det er tid til det. Giver antallet, der blev sendt. */
+    public int sendMoveNotices() {
+        List<Appointments> due = SqlCall.execute(() -> SqlHandler.Select(Appointments.class,
+            "moveNoticeAt <= now() AND moveNoticeAt > ? AND status = ? AND startTime > now() ORDER BY startTime",
+            expiredBefore(Instant.now()), AppointmentService.PLANNED));
+        int sent = 0;
+        for (Appointments appointment : due) {
+            if (notifyMove(appointment)) {
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    /** Om der mangler en SMS om, at aftalen er flyttet, og den stadig er relevant. */
+    static boolean moveNoticeIsWaiting(Appointments appointment, Instant now) {
+        return appointment.moveNoticeAt != null
+            && appointment.moveNoticeAt.after(expiredBefore(now))
+            && appointment.startTime.toInstant().isAfter(now);
+    }
+
+    private static Timestamp expiredBefore(Instant now) {
+        return Timestamp.from(now.minus(MOVE_NOTICE_EXPIRES));
+    }
+
+    private boolean notifyMove(Appointments appointment) {
+        // Felterne tømmes, før SMS'en sendes, og kun hvis aftalen stadig står som læst. Så sender
+        // to kørende apps ikke den samme SMS, og en ny flytning imens giver en ny besked.
+        int claimed = SqlCall.execute(() -> SqlHandler.SetNull(Appointments.class, List.of("movedFrom", "moveNoticeAt"),
+            "id = ? AND moveNoticeAt = ? AND startTime = ?",
+            appointment.id, appointment.moveNoticeAt, appointment.startTime));
+        if (claimed != 1) {
+            return false;
+        }
+        Optional<Clients> client = SqlCall.execute(() -> SqlHandler.Select(Clients.class, "id = ?", appointment.clientId))
+            .stream().findFirst();
+        // Patienten har fravalgt SMS'er, efter aftalen blev flyttet
+        if (client.isEmpty() || !Boolean.TRUE.equals(client.get().notify)) {
+            return false;
+        }
+
+        Appointments changes = new Appointments();
+        Long msisdn = toMsisdn(client.get().phone);
+        if (msisdn == null) {
+            changes.moveNoticeAttempts = MAX_ATTEMPTS;
+            saveMoveNotice(appointment, changes);
+            log.warn("SMS om flytning af aftale {} ikke sendt: patienten har intet gyldigt telefonnummer", appointment.id);
+            return false;
+        }
+        int attempts = appointment.moveNoticeAttempts == null ? 1 : appointment.moveNoticeAttempts + 1;
+        try {
+            smsSender.send(msisdn, moveMessage(client.get(), appointment), appointment.id.toString());
+        } catch (SmsException e) {
+            changes.moveNoticeAttempts = attempts;
+            if (attempts < MAX_ATTEMPTS) {
+                // Prøves igen ved næste kørsel
+                changes.movedFrom = appointment.movedFrom;
+                changes.moveNoticeAt = appointment.moveNoticeAt;
+            }
+            saveMoveNotice(appointment, changes);
+            log.warn("SMS om flytning af aftale {} fejlede (forsøg {} af {}): {}",
+                appointment.id, attempts, MAX_ATTEMPTS, e.getMessage());
+            return false;
+        }
+        changes.moveNoticeAttempts = 0;
+        LocalDate tomorrow = LocalDate.now(AppointmentService.ZONE).plusDays(1);
+        if (!LocalDate.ofInstant(appointment.startTime.toInstant(), AppointmentService.ZONE).isAfter(tomorrow)) {
+            changes.reminderStatus = SENT;
+            changes.reminderSentAt = Timestamp.from(Instant.now());
+        }
+        saveMoveNotice(appointment, changes);
+        log.info("SMS om flytning sendt for aftale {} til {}", appointment.id, SmsSender.masked(msisdn));
+        return true;
+    }
+
+    // Gemmer resultatet, medmindre aftalen er flyttet igen, mens SMS'en blev sendt
+    private void saveMoveNotice(Appointments appointment, Appointments changes) {
+        SqlCall.execute(() -> SqlHandler.Update(changes, "id = ? AND startTime = ? AND moveNoticeAt IS NULL",
+            appointment.id, appointment.startTime));
     }
 
     private boolean remind(Appointments appointment) {
@@ -146,12 +249,27 @@ public class AppointmentReminderService {
 
     /** Teksten i SMS'en, fx "Hej Anna. Husk din tid hos ... mandag den 7. december kl. 09:00. ..." */
     String message(Clients client, Appointments appointment) {
+        return greeting(client) + "Husk din tid hos " + clinicName + " " + format(appointment.startTime, WHEN) + contact();
+    }
+
+    /** Fx "Hej Anna. Din tid 7/12 kl. 09:00 hos ... er flyttet til tirsdag den 8. december kl. 10:00. ..." */
+    String moveMessage(Clients client, Appointments appointment) {
+        return greeting(client) + "Din tid " + format(appointment.movedFrom, SHORT_WHEN) + " hos " + clinicName
+            + " er flyttet til " + format(appointment.startTime, WHEN) + contact();
+    }
+
+    private static String greeting(Clients client) {
         String name = client.name == null ? "" : client.name.trim();
-        String firstName = name.isEmpty() ? "" : " " + name.split("\\s+")[0];
-        String when = appointment.startTime.toInstant().atZone(AppointmentService.ZONE).format(WHEN);
-        String contact = clinicPhone.isBlank() ? "" : " på " + clinicPhone.trim();
-        return "Hej" + firstName + ". Husk din tid hos " + clinicName + " " + when
-            + ". Kan du ikke komme, så giv venligst besked" + contact + ".";
+        return name.isEmpty() ? "Hej. " : "Hej " + name.split("\\s+")[0] + ". ";
+    }
+
+    private static String format(Timestamp time, DateTimeFormatter format) {
+        return time.toInstant().atZone(AppointmentService.ZONE).format(format);
+    }
+
+    private String contact() {
+        return ". Kan du ikke komme, så giv venligst besked"
+            + (clinicPhone.isBlank() ? "" : " på " + clinicPhone.trim()) + ".";
     }
 
     /**

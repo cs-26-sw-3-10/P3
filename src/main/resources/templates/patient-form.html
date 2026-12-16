@@ -1,19 +1,23 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org">
 
-<head th:replace="~{fragments/layout :: head('Ny patient')}"></head>
+<!-- Bruges både til en ny patient og til at rette en (så er "patient" sat i modellen) -->
+<head th:replace="~{fragments/layout :: head(${patient == null ? 'Ny patient' : 'Rediger patient'})}"></head>
 
 <body class="app">
     <nav th:replace="~{fragments/layout :: sidebar('patienter')}"></nav>
 
     <main>
-        <a class="back" th:href="@{/patienter}">‹ Patienter</a>
+        <a class="back" th:if="${patient == null}" th:href="@{/patienter}">‹ Patienter</a>
+        <a class="back" th:if="${patient != null}" th:href="@{/patienter/{id}(id=${patient.id})}">‹ <span th:text="${patient.name}">Patient</span></a>
         <header class="page-header">
-            <h1>Ny patient</h1>
+            <h1 th:text="${patient == null} ? 'Ny patient' : 'Rediger patient'">Ny patient</h1>
         </header>
 
+        <p class="notice" th:if="${message}" th:text="${message}">Besked</p>
+
         <!-- th:action tilføjer CSRF-tokenet; th:object binder felterne til PatientForm -->
-        <form th:action="@{/patienter}" th:object="${patientForm}" method="post" class="form" novalidate>
+        <form th:action="${patient == null} ? @{/patienter} : @{/patienter/{id}(id=${patient?.id})}" th:object="${patientForm}" method="post" class="form" novalidate>
 
             <p class="required-note">Felter markeret med * skal udfyldes.</p>
 
@@ -102,10 +106,27 @@
       </div>
 
       <div class="form-actions">
-        <a class="button" th:href="@{/patienter}">Annullér</a>
-        <button type="submit" class="primary">Opret patient</button>
+        <a class="button" th:href="${patient == null} ? @{/patienter} : @{/patienter/{id}(id=${patient?.id})}">Annullér</a>
+        <button type="submit" class="primary" th:text="${patient == null} ? 'Opret patient' : 'Gem ændringer'">Opret patient</button>
       </div>
     </form>
+
+    <!-- Afslut/genoptag har sin egen formular, så status ikke ændres, når oplysningerne gemmes -->
+    <section class="patient-status" th:if="${patient != null}">
+      <form th:if="${patient.status != 'Afsluttet'}" method="post"
+            th:action="@{/patienter/{id}/afslut(id=${patient.id})}">
+        <h2>Afslut patient</h2>
+        <p>Patienten kan ikke længere bookes og skjules fra patientlisten. Journalen bevares,
+          og patienten kan genoptages.</p>
+        <button type="submit">Afslut patient</button>
+      </form>
+      <form th:if="${patient.status == 'Afsluttet'}" method="post"
+            th:action="@{/patienter/{id}/genoptag(id=${patient.id})}">
+        <h2>Genoptag patient</h2>
+        <p>Patienten er afsluttet. Genoptag patienten for at kunne booke aftaler igen.</p>
+        <button type="submit">Genoptag patient</button>
+      </form>
+    </section>
   </main>
 </body>
 </html>

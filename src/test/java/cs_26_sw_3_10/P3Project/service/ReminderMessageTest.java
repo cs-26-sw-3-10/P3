@@ -49,6 +49,17 @@ class ReminderMessageTest {
     }
 
     @Test
+    void moveMessageHasOldAndNewTime() {
+        AppointmentReminderService service =
+            new AppointmentReminderService(null, (msisdn, message, reference) -> { }, "Tinas Klinik", "12 34 56 78");
+        Appointments moved = appointmentAt("2026-12-08T10:30+01:00[Europe/Copenhagen]");
+        moved.movedFrom = appointmentAt("2026-12-07T09:00+01:00[Europe/Copenhagen]").startTime;
+
+        assertEquals("Hej Anna. Din tid 7/12 kl. 09:00 hos Tinas Klinik er flyttet til tirsdag den 8. december kl. 10:30. "
+            + "Kan du ikke komme, så giv venligst besked på 12 34 56 78.", service.moveMessage(client("Anna Hansen"), moved));
+    }
+
+    @Test
     void messageWithoutPhoneOrName() {
         AppointmentReminderService service =
             new AppointmentReminderService(null, (msisdn, message, reference) -> { }, "Tinas Klinik", "");

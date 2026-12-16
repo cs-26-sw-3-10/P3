@@ -299,11 +299,13 @@ input {
     border-bottom: 1px solid var(--line);
 }
 
-.table .actions {
+/* Linket "Åbn journal" i sidste kolonne. Eget klassenavn, så den generelle .actions-regel
+   (display: flex) ikke gør cellen til en flex-boks, der ikke flugter med rækken. */
+.table .row-link {
     text-align: right;
 }
 
-.table .actions a {
+.table .row-link a {
     color: inherit;
 }
 
@@ -391,6 +393,25 @@ input.invalid {
     justify-content: flex-end;
     gap: 8px;
     margin-top: 8px;
+}
+
+/* Afslut eller genoptag patienten, under formularen "Rediger patient" */
+.patient-status {
+    max-width: 480px;
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+}
+
+.patient-status h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.patient-status p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    line-height: 1.5;
 }
 
 /* Kalenderens grunddesign */

@@ -20,7 +20,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 
 import cs_26_sw_3_10.P3Project.support.TestDatabase;
 
-/** Oprettelse af patienter med adresse, samtykke og SMS-påmindelser. */
+/** Oprettelse, rettelse og afslutning af patienter med adresse, samtykke og SMS-påmindelser. */
 @EnabledIf("cs_26_sw_3_10.P3Project.support.TestDatabase#available")
 class PatientServiceTest {
 
@@ -87,6 +87,73 @@ class PatientServiceTest {
         assertFalse(patients.smsReminders(id));
     }
 
+    // ---------------------------------------------------------------- rettelser
+
+    @Test
+    void updateChangesAndClearsFields() throws SQLException {
+        UUID id = patients.addPatient("Før Rettelse", LocalDate.of(1985, 3, 12), "1234", "20112233",
+            "for@example.com", new Address("Gammelvej", "1", "st.", "9000", "Aalborg"), false, true).id();
+
+        PatientDetails changed = new PatientDetails("Efter Rettelse", null, "5678", "30112233", null,
+            new Address("Nyvej", "2B", null, "8000", "Aarhus"), false, false);
+        patients.updatePatient(id, changed);
+
+        assertEquals(changed, patients.details(id).orElseThrow());
+        assertEquals("Inaktiv", patients.patient(id).orElseThrow().status(), "status ændres ikke");
+        assertTrue(db.queryString("SELECT cpr FROM \"Clients\" WHERE id = '" + id + "'").startsWith("enc:v1:"));
+    }
+
+    @Test
+    void consentDateIsKeptUntilConsentIsWithdrawn() throws SQLException {
+        UUID id = patients.addPatient("Samtykke", null, null, "20112233", null, NO_ADDRESS, true, false).id();
+        db.execute("UPDATE \"Clients\" SET consentat = '2025-01-15 12:00+01' WHERE id = '" + id + "'");
+
+        patients.updatePatient(id, details("30112233", true));
+        assertEquals("15-01-2025", patients.patient(id).orElseThrow().consentAt());
+
+        patients.updatePatient(id, details("30112233", false));
+        assertNull(patients.patient(id).orElseThrow().consentAt());
+
+        patients.updatePatient(id, details("30112233", true));
+        assertEquals(LocalDate.now(ZoneId.of("Europe/Copenhagen")).format(DateTimeFormatter.ofPattern("dd-MM-yyyy")),
+            patients.patient(id).orElseThrow().consentAt());
+    }
+
+    @Test
+    void newPhoneNumberGivesFailedRemindersNewAttempts() throws SQLException {
+        UUID id = patients.addPatient("Nyt Nummer", null, null, "20112233", null, NO_ADDRESS, false, true).id();
+        UUID appointment = appointments.book(id, LocalDate.of(2032, 6, 8), LocalTime.of(9, 0), 60).id();
+        db.execute("UPDATE \"Appointments\" SET reminderstatus = 'Fejlet', reminderattempts = 3 WHERE id = '"
+            + appointment + "'");
+        String attempts = "SELECT reminderattempts FROM \"Appointments\" WHERE id = '" + appointment + "'";
+
+        patients.updatePatient(id, details("20112233", false));
+        assertEquals("3", db.queryString(attempts), "samme nummer: prøves ikke igen");
+
+        patients.updatePatient(id, details("30112233", false));
+        assertEquals("0", db.queryString(attempts));
+    }
+
+    @Test
+    void closeNeedsNoUpcomingAppointmentsAndCanBeUndone() {
+        UUID id = patients.addPatient("Afslut Mig", null, null, "20112233", null, NO_ADDRESS, false, false).id();
+        UUID appointment = appointments.book(id, LocalDate.of(2032, 6, 9), LocalTime.of(9, 0), 60).id();
+
+        assertFalse(patients.closePatient(id));
+        assertEquals("Aktiv", patients.patient(id).orElseThrow().status());
+
+        appointments.setStatus(appointment, "Aflyst");
+        assertTrue(patients.closePatient(id));
+        assertEquals("Afsluttet", patients.patient(id).orElseThrow().status());
+
+        patients.reopenPatient(id);
+        assertEquals("Inaktiv", patients.patient(id).orElseThrow().status());
+    }
+
+    private static PatientDetails details(String phone, boolean consent) {
+        return new PatientDetails("Test", null, null, phone, null, NO_ADDRESS, consent, true);
+    }
+
     @Test
     void patientsAreSortedByDanishAlphabet() {
         patients.addPatient("Åse Sortering", null, null, "20112233", null, NO_ADDRESS, false, false);
@@ -110,6 +177,44 @@ class PatientServiceTest {
         appointments.setStatus(cancelled.id(), "Aflyst");
 
         assertEquals("Ons. 2. jun. · 10:00", patients.patient(id).orElseThrow().nextAppointment());
+    }
+
+    @Test
+    void patientIsActiveOnlyWhileThereIsANextAppointment() throws SQLException {
+        UUID id = patients.addPatient("Status Test", null, null, "20112233", null, NO_ADDRESS, false, false).id();
+        assertEquals("Inaktiv", status(id));
+
+        // Aflyst og genoptaget
+        UUID appointment = appointments.book(id, LocalDate.of(2032, 6, 10), LocalTime.of(9, 0), 60).id();
+        assertEquals("Aktiv", status(id));
+        appointments.setStatus(appointment, "Aflyst");
+        assertEquals("Inaktiv", status(id));
+        appointments.setStatus(appointment, "Planlagt");
+        assertEquals("Aktiv", status(id));
+
+        // Overstået
+        db.execute("UPDATE \"Appointments\" SET starttime = now() - interval '2 hours', endtime = now() - interval '1 hour'"
+            + " WHERE id = '" + appointment + "'");
+        assertEquals("Inaktiv", status(id));
+
+        // Slettet
+        UUID next = appointments.book(id, LocalDate.of(2032, 6, 11), LocalTime.of(9, 0), 60).id();
+        assertEquals("Aktiv", status(id));
+        appointments.delete(next);
+        assertEquals("Inaktiv", status(id));
+    }
+
+    // Patienter, der blev gemt som Aktiv før reglen, skal også følge deres næste aftale
+    @Test
+    void storedActiveStatusIsIgnored() throws SQLException {
+        UUID id = patients.addPatient("Gammel Aktiv", null, null, "20112233", null, NO_ADDRESS, false, false).id();
+        db.execute("UPDATE \"Clients\" SET status = 'Aktiv' WHERE id = '" + id + "'");
+
+        assertEquals("Inaktiv", status(id));
+    }
+
+    private static String status(UUID id) {
+        return patients.patient(id).orElseThrow().status();
     }
 
     @Test

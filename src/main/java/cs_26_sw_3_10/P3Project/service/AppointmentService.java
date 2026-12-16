@@ -52,6 +52,9 @@ public class AppointmentService {
     static final int MIN_MINUTES = 15;
     static final int MAX_MINUTES = 8 * 60;
 
+    /** Efter lukketid: her sendes SMS'er om aftaler, der er flyttet i dagens løb */
+    static final LocalTime MOVE_NOTICE_TIME = LocalTime.of(18, 0);
+
     static final String OVERLAP = "Tidspunktet overlapper en anden aftale.";
     // Postgres' fejlkode, når en EXCLUDE-regel brydes (her: to aftaler overlapper)
     private static final String EXCLUSION_VIOLATION = "23P01";
@@ -96,81 +99,41 @@ public class AppointmentService {
     // ---------------------------------------------------------------- skriv
 
     /**
-     * Opretter en aftale med status Planlagt. En inaktiv patient bliver aktiv, når der bookes
-     * en aftale (jf. tilstandsdiagrammet). Begge dele gemmes i samme transaktion.
+     * Opretter en aftale med status Planlagt. En inaktiv patient bliver aktiv, fordi der nu er
+     * en næste aftale (se PatientService).
+     *
+     * @param patientId patienten, eller null for en reserveret tid uden patient (og uden SMS-påmindelse)
      */
-    
-@Transactional
-public CalendarEvent book(UUID patientId, LocalDate date,
-                          LocalTime time, int minutes) {
-
-    // Dato og tidspunkt er obligatoriske
-    if (date == null || time == null) {
-        throw new AppointmentException(
-            "Vælg dato og tidspunkt."
-        );
-    }
-
-    Clients client = null;
-
-    // Find kun patienten, hvis der er valgt en
-    if (patientId != null) {
-        client = SqlCall.execute(() ->
-            SqlHandler.Select(Clients.class, "id = ?", patientId)
-        )
-        .stream()
-        .findFirst()
-        .orElseThrow(() ->
-            new AppointmentException("Patienten findes ikke.")
-        );
-
-        if ("Afsluttet".equalsIgnoreCase(client.status)) {
-            throw new AppointmentException(
-                "Patienten er afsluttet og kan ikke bookes."
-            );
+    public CalendarEvent book(UUID patientId, LocalDate date, LocalTime time, int minutes) {
+        if (date == null || time == null) {
+            throw new AppointmentException("Vælg dato og tidspunkt.");
         }
+        Clients client = null;
+        if (patientId != null) {
+            client = SqlCall.execute(() -> SqlHandler.Select(Clients.class, "id = ?", patientId))
+                .stream().findFirst()
+                .orElseThrow(() -> new AppointmentException("Patienten findes ikke."));
+            if (PatientService.CLOSED_STATUS.equalsIgnoreCase(client.status)) {
+                throw new AppointmentException("Patienten er afsluttet og kan ikke bookes.");
+            }
+        }
+        TimeSlot slot = freeSlot(date, time, minutes, null);
+
+        Appointments appointment = new Appointments(UUID.randomUUID(), patientId, slot.start(), slot.end(),
+            patientId != null);
+        appointment.status = PLANNED;
+        // Databasen afviser også overlap (EX_Appointments_no_overlap), hvis en anden booking
+        // nåede at komme først
+        writeChecked(() -> SqlHandler.Insert(appointment));
+
+        return toEvent(appointment, client);
     }
-
-    // Kontrollér at tidspunktet er ledigt
-    TimeSlot slot = freeSlot(date, time, minutes, null);
-
-    // Opret aftalen - patientId må gerne være null
-    Appointments appointment = new Appointments(
-        UUID.randomUUID(),
-        patientId,
-        slot.start(),
-        slot.end(),
-        patientId != null
-    );
-
-    appointment.status = PLANNED;
-
-    // Gem aftalen i databasen
-    writeChecked(() -> SqlHandler.Insert(appointment));
-
-    // Aktivér kun patienten, hvis der er valgt en
-    if (patientId != null) {
-        Clients activate = new Clients();
-        activate.status = "Aktiv";
-
-        SqlCall.execute(() ->
-            SqlHandler.Update(
-                activate,
-                "id = ? AND status = ?",
-                patientId,
-                "Inaktiv"
-            )
-        );
-    }
-
-    return toEvent(appointment, client);
-}
-
 
     /**
      * Flytter en planlagt aftale til en ny dato og et nyt tidspunkt, evt. med en ny varighed.
      * Reglerne er de samme som ved booking. SMS-påmindelsen nulstilles, så patienten får en
-     * påmindelse om det nye tidspunkt.
+     * påmindelse om det nye tidspunkt. Får patienten SMS'er, sendes der også en besked om
+     * flytningen (se moveNoticeTime og AppointmentReminderService).
      *
      * SqlHandler.Update kan ikke sætte et felt til null (null betyder "uændret"), og
      * påmindelsens felter skal netop tømmes. Den gamle række slettes derfor og indsættes igen
@@ -192,11 +155,21 @@ public CalendarEvent book(UUID patientId, LocalDate date,
 
         Appointments moved = new Appointments(current.id, current.clientId, slot.start(), slot.end(), current.notify);
         moved.status = PLANNED;
-        SqlCall.execute(() -> SqlHandler.Delete(Appointments.class, "id = ?", appointmentId));
-        writeChecked(() -> SqlHandler.Insert(moved));
 
         Clients client = SqlCall.execute(() -> SqlHandler.Select(Clients.class, "id = ?", current.clientId))
             .stream().findFirst().orElse(null);
+        if (client != null && Boolean.TRUE.equals(client.notify) && !Boolean.FALSE.equals(current.notify)) {
+            // Flyttes aftalen flere gange, før SMS'en er sendt, kender patienten stadig kun den første tid
+            Timestamp known = current.movedFrom != null ? current.movedFrom : current.startTime;
+            Instant noticeAt = moveNoticeTime(Instant.now(), known.toInstant(), slot.start().toInstant());
+            if (noticeAt != null) {
+                moved.movedFrom = known;
+                moved.moveNoticeAt = Timestamp.from(noticeAt);
+            }
+        }
+        SqlCall.execute(() -> SqlHandler.Delete(Appointments.class, "id = ?", appointmentId));
+        writeChecked(() -> SqlHandler.Insert(moved));
+
         return toEvent(moved, client);
     }
 
@@ -235,6 +208,23 @@ public CalendarEvent book(UUID patientId, LocalDate date,
     // ---------------------------------------------------------------- hjælpemetoder
 
     private record TimeSlot(Timestamp start, Timestamp end) {}
+
+    /**
+     * Hvornår patienten skal have SMS om en flytning, eller null, hvis der ikke skal sendes en:
+     * når tiden er flyttet tilbage til den, patienten kender, eller ligger i fortiden.
+     *
+     * Beskeden venter til efter lukketid, så flere flytninger samme dag kun giver én SMS. Den
+     * sendes med det samme, hvis klokken er over 18, eller hvis den gamle eller nye tid er i dag.
+     */
+    static Instant moveNoticeTime(Instant now, Instant known, Instant newStart) {
+        if (newStart.equals(known) || !newStart.isAfter(now)) {
+            return null;
+        }
+        LocalDate today = LocalDate.ofInstant(now, ZONE);
+        Instant evening = today.atTime(MOVE_NOTICE_TIME).atZone(ZONE).toInstant();
+        boolean urgent = LocalDate.ofInstant(known, ZONE).equals(today) || LocalDate.ofInstant(newStart, ZONE).equals(today);
+        return urgent || now.isAfter(evening) ? now : evening;
+    }
 
     // Tjekker reglerne for et tidspunkt (ikke søndag, 06-22, varighed) og at det er ledigt.
     // exceptId er aftalen selv, når den flyttes, så den ikke overlapper sig selv.
@@ -309,25 +299,32 @@ public CalendarEvent book(UUID patientId, LocalDate date,
     }
 
     private static CalendarEvent toEvent(Appointments a, Clients client) {
-        String name = a.clientId == null
-    ? "Reserveret tid"
-    : client == null
-        ? "Ukendt patient"
-        : client.name == null ? "" : client.name;
         String status = a.status == null ? PLANNED : a.status;
+        String name = a.clientId == null ? "Reserveret tid"
+            : client == null ? "Ukendt patient"
+            : client.name == null ? "" : client.name;
         return new CalendarEvent(a.id, name, iso(a.startTime), iso(a.endTime), status, a.clientId,
             reminderText(a, client, status));
     }
 
-    // Hvad der er sket med SMS-påmindelsen. Kun det, der er sikkert, vises: om den er
-    // sendt eller fejlet, eller om patienten eller aftalen ikke skal have en.
+    // Hvad der er sket med SMS'erne. Kun det, der er sikkert, vises: om en besked om flytning
+    // venter, om påmindelsen er sendt eller fejlet, eller om patienten eller aftalen ikke skal have en.
     static String reminderText(Appointments a, Clients client, String status) {
         if (CANCELLED.equals(status)) {
             return null;
         }
+        boolean wantsSms = client != null && Boolean.TRUE.equals(client.notify);
+        if (wantsSms && AppointmentReminderService.moveNoticeIsWaiting(a, Instant.now())) {
+            return a.moveNoticeAt.toInstant().isAfter(Instant.now())
+                ? "SMS om flytningen sendes tidligst " + a.moveNoticeAt.toInstant().atZone(ZONE).format(REMINDER_TIME)
+                : "SMS om flytningen venter på at blive sendt";
+        }
         if ("Sendt".equals(a.reminderStatus)) {
             return a.reminderSentAt == null ? "Påmindelse sendt"
                 : "Påmindelse sendt " + a.reminderSentAt.toInstant().atZone(ZONE).format(REMINDER_TIME);
+        }
+        if (a.moveNoticeAttempts != null && a.moveNoticeAttempts >= AppointmentReminderService.MAX_ATTEMPTS) {
+            return "SMS om flytningen kunne ikke sendes";
         }
         if ("Fejlet".equals(a.reminderStatus)) {
             return "Påmindelsen kunne ikke sendes";

@@ -11,7 +11,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
- * De felter, formularen "Ny patient" sender. Reglerne her tjekkes af @Valid i controlleren,
+ * De felter, formularen "Ny patient" og "Rediger patient" sender. Reglerne her tjekkes af @Valid i controlleren,
  * og fejlbeskederne vises ved det felt, der er galt.
  */
 public class PatientForm {
