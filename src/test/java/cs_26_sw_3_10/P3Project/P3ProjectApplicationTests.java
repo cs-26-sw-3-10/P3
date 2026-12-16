@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.sql.Timestamp;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,6 +40,7 @@ import cs_26_sw_3_10.P3Project.service.Address;
 import cs_26_sw_3_10.P3Project.service.JournalService;
 import cs_26_sw_3_10.P3Project.service.NoteVersion;
 import cs_26_sw_3_10.P3Project.service.NoteView;
+import cs_26_sw_3_10.P3Project.service.PatientDetails;
 import cs_26_sw_3_10.P3Project.service.PatientService;
 import cs_26_sw_3_10.P3Project.support.TestDatabase;
 import jakarta.servlet.RequestDispatcher;
@@ -81,6 +84,9 @@ class P3ProjectApplicationTests {
 
     @Autowired
     private JournalService journal;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private MockMvc mvc;
 
@@ -196,6 +202,73 @@ class P3ProjectApplicationTests {
             true, "Hovedpine", "", "", ""));
 
         assertEquals(NoteView.OPEN, journal.findNote(patient, draft.id()).orElseThrow().status());
+    }
+
+    @Test
+    void patientCanBeEditedThroughTheForm() throws Exception {
+        UUID id = newPatient("Rediger Mig");
+
+        mvc.perform(get("/patienter/" + id + "/rediger").with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Rediger patient")))
+            .andExpect(content().string(containsString("value=\"1985-03-12\"")))
+            .andExpect(content().string(containsString("action=\"/patienter/" + id + "\"")));
+
+        mvc.perform(post("/patienter/" + id).param("name", "Rettet Navn").param("phone", "30112233")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(redirectedUrl("/patienter/" + id));
+
+        assertEquals("Rettet Navn", patients.details(id).orElseThrow().name());
+        assertNull(patients.details(id).orElseThrow().birthDate());
+    }
+
+    @Test
+    void invalidEditShowsTheFormAgainAndSavesNothing() throws Exception {
+        UUID id = newPatient("Uændret");
+
+        mvc.perform(post("/patienter/" + id).param("name", "").param("phone", "123456789").param("smsReminders", "true")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Navn skal udfyldes")))
+            .andExpect(content().string(containsString("SMS-påmindelser kræver et mobilnummer")))
+            .andExpect(content().string(containsString("Gem ændringer")));
+
+        assertEquals("Uændret", patients.details(id).orElseThrow().name());
+    }
+
+    @Test
+    void newPatientFormStillWorks() throws Exception {
+        mvc.perform(get("/patienter/ny").with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Opret patient")))
+            .andExpect(content().string(containsString("action=\"/patienter\"")));
+    }
+
+    @Test
+    void editingAnUnknownPatientGivesNotFound() throws Exception {
+        mvc.perform(get("/patienter/" + UUID.randomUUID() + "/rediger")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isNotFound());
+    }
+
+    // Opdateringen er to skrivninger: felterne med værdi og de tømte felter. Fejler den sidste
+    // (her pga. en midlertidig regel i databasen), skal den første også rulles tilbage.
+    @Test
+    void failedUpdateChangesNothing() throws Exception {
+        UUID id = newPatient("Før Fejl");
+        jdbc.execute("ALTER TABLE \"Clients\" ADD CONSTRAINT test_email CHECK (id <> '" + id + "' OR email IS NOT NULL)");
+        try {
+            assertThrows(RuntimeException.class, () -> patients.updatePatient(id, new PatientDetails("Efter Fejl",
+                null, null, "20112233", null, new Address(null, null, null, null, null), false, false)));
+        } finally {
+            jdbc.execute("ALTER TABLE \"Clients\" DROP CONSTRAINT test_email");
+        }
+        assertEquals("Før Fejl", patients.details(id).orElseThrow().name());
+    }
+
+    private UUID newPatient(String name) {
+        return patients.addPatient(name, LocalDate.of(1985, 3, 12), null, "20112233", "test@example.com",
+            new Address(null, null, null, null, null), false, false).id();
     }
 
     @Test

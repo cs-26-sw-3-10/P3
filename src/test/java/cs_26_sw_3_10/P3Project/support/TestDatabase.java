@@ -30,14 +30,12 @@ import cs_26_sw_3_10.P3Project.platform.sql.SqlHandler;
  *
  * Er der ingen database sat op, springes testene over (se {@link #available()}).
  *
- * <pre>
  * &#64;EnabledIf("cs_26_sw_3_10.P3Project.support.TestDatabase#available")
  * class MinTest {
  *     static TestDatabase db;
  *     &#64;BeforeAll static void setUp() { db = TestDatabase.create(); }
  *     &#64;AfterAll  static void tearDown() { db.close(); }
  * }
- * </pre>
  */
 public final class TestDatabase implements AutoCloseable {
 

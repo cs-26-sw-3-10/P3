@@ -59,7 +59,7 @@ public class CalendarController {
     public String calendar(@RequestParam(required = false) UUID patient, Model model) {
         // Kun patienter, der kan bookes (ikke afsluttede)
         List<PatientRow> patients = patientService.patients().stream()
-            .filter(p -> !"Afsluttet".equalsIgnoreCase(p.status()))
+            .filter(p -> !PatientService.CLOSED_STATUS.equalsIgnoreCase(p.status()))
             .toList();
         model.addAttribute("patients", patients);
         model.addAttribute("selectedPatient", patient);

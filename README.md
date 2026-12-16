@@ -5,7 +5,7 @@ P3-projekt på software, Aalborg Universitet (gruppe cs-26-sw-3-10).
 
 **Funktioner:**
 - **Kalender:** Mandag–lørdag. Klik på et tidspunkt for at booke. Aftaler kan være Planlagt, Færdig eller Aflyst, og databasen forhindrer dobbeltbookinger.
-- **Patienter:** Kontaktoplysninger, adresse, samtykke og status (Aktiv, Inaktiv eller Afsluttet).
+- **Patienter:** Kontaktoplysninger, adresse, samtykke og status (Aktiv, Inaktiv eller Afsluttet). Oplysningerne kan rettes, og en patient uden kommende aftaler kan afsluttes og genoptages.
 - **Journalnotater:** Kladder kan signeres og låses. Rettelser gemmes som versioner med begrundelse, og journalen kan eksporteres som Word-fil.
 - **Login:** Brugernavn, kodeord og 2FA-kode (TOTP) fra fx Google Authenticator. Gentagne forkerte forsøg spærrer kontoen midlertidigt.
 - **SMS-påmindelser:** Sendes 24 timer før en aftale via GatewayAPI.
@@ -86,11 +86,18 @@ Lagene kalder kun nedad: `ui` → `service` → `platform`.
   SqlHandler.Select(Clients.class, "id = ?", id);
   ```
 
+- `Update` ændrer kun de felter, der har en værdi; `null` betyder "uændret". Brug `SetNull` til at tømme en kolonne:
+
+  ```java
+  SqlHandler.SetNull(Clients.class, List.of("email"), "id = ?", id);
+  ```
+
 - Felter med `@Encrypted` krypteres automatisk ved Insert og Update og dekrypteres ved Select. De kan ikke bruges i en `WHERE`.
 - **Transaktioner:** Kaldes `SqlHandler` i en metode med `@Transactional`, deler alle kaldene én forbindelse, og fejler ét, rulles det hele tilbage. Det bruges, hvor to skrivninger skal lykkes sammen:
   - et notat signeres, og version 1 gemmes;
   - en rettelse gemmes som version og i notatet;
-  - en aftale bookes, og patienten bliver Aktiv.
+  - en aftale bookes, og patienten bliver Aktiv;
+  - en patients oplysninger rettes, og tømte felter slettes.
 
   Uden for en transaktion gemmes hvert kald med det samme, som før. SMS-påmindelserne bruger bevidst ikke en transaktion: status sættes til "Sender", før SMS'en sendes, så den aldrig sendes to gange.
 

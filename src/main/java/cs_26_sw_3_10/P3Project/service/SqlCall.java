@@ -7,9 +7,7 @@ import java.sql.SQLException;
  * håndtere, så execute laver den om til en IllegalStateException. Spring viser den
  * som en fejlside (500).
  *
- * <pre>
  * List&lt;Clients&gt; rows = SqlCall.execute(() -&gt; SqlHandler.Select(Clients.class, "id = ?", id));
- * </pre>
  */
 @FunctionalInterface
 interface SqlCall<T> {

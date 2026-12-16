@@ -107,7 +107,7 @@ public class AppointmentService {
         Clients client = SqlCall.execute(() -> SqlHandler.Select(Clients.class, "id = ?", patientId))
             .stream().findFirst()
             .orElseThrow(() -> new AppointmentException("Patienten findes ikke."));
-        if ("Afsluttet".equalsIgnoreCase(client.status)) {
+        if (PatientService.CLOSED_STATUS.equalsIgnoreCase(client.status)) {
             throw new AppointmentException("Patienten er afsluttet og kan ikke bookes.");
         }
         TimeSlot slot = freeSlot(date, time, minutes, null);

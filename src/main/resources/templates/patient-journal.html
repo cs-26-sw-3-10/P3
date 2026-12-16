@@ -33,7 +33,9 @@
         </form>
       </div>
       <div class="actions">
-     <a class="button"
+        <a class="button" th:href="@{/patienter/{id}/rediger(id=${patient.id})}">Rediger</a>
+     <!-- En afsluttet patient kan ikke bookes -->
+     <a class="button" th:if="${patient.status != 'Afsluttet'}"
    th:href="@{/kalender(book=1, patient=${patient.id})}">
     Book tid
 </a>

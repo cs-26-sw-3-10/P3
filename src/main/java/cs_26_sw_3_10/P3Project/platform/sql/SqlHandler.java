@@ -32,9 +32,7 @@ import cs_26_sw_3_10.P3Project.platform.sql.data.TableData;
  * constructor; så er Spring sikker på, at dataSource er sat, før servicen kalder den.
  *
  * Værdier i en condition skrives som ? og gives med som params, fx
- * <pre>
  * Select(Clients.class, "id = ?", id);
- * </pre>
  * Skriv aldrig værdier direkte ind i condition-teksten (SQL-injection).
  *
  * Felter markeret med {@link Encrypted} krypteres i Insert og Update og dekrypteres i
@@ -59,11 +57,9 @@ public class SqlHandler {
      * Execute a sql "Insert" command. Uses children of {@link TableData} as sql
      * table templates, and data containers. Felter, der er null, springes over.
      *
-     * <pre>
      * //Example of {@link Users}
      * import {@link cs_26_sw_3_10.P3Project.platform.sql.data.Users};
      * Insert(new Users("6b895175-e9d...", "Foo", "03ac674216f3e15c7...", "secret"));
-     * </pre>
      *
      * @return Amount of rows inserted
      * @param data Accepts any class that inherits from {@link TableData}
@@ -104,11 +100,9 @@ public class SqlHandler {
     /**
      * Execute a sql "Select" command.
      *
-     * <pre>
      * Select(Clients.class, "");                              // alle rækker
      * Select(Clients.class, "id = ?", id);                    // én bestemt
      * Select(JournalEntries.class, "clientId = ? ORDER BY entryDate DESC", clientId);
-     * </pre>
      *
      * @param condition det, der står efter WHERE, med ? for hver værdi. Tom tekst giver alle rækker.
      * @param params    værdierne til ? i condition, i samme rækkefølge
@@ -136,11 +130,9 @@ public class SqlHandler {
 
     /**
      * Execute a sql "Update" command. Felter, der er null i data, springes over og
-     * bliver derfor ikke ændret.
+     * bliver derfor ikke ændret. Brug SetNull til at tømme en kolonne.
      *
-     * <pre>
      * Update(entry, "id = ?", entry.id);
-     * </pre>
      *
      * @param condition det, der står efter WHERE, med ? for hver værdi. Må ikke være tom.
      * @param params    værdierne til ? i condition, i samme rækkefølge
@@ -179,11 +171,49 @@ public class SqlHandler {
     }
 
     /**
+     * Tømmer kolonner, dvs. sætter dem til NULL. Update springer felter over, der er null, og
+     * kan derfor ikke slette en værdi. Skal begge dele ske sammen, så kald dem i samme transaktion.
+     *
+     * SetNull(Clients.class, List.of("email", "consentAt"), "id = ?", id);
+     *
+     * @param columns   navne på felter i type. Andre navne afvises, så de ikke kan bruges til SQL-injection.
+     * @param condition det, der står efter WHERE, med ? for hver værdi. Må ikke være tom.
+     * @param params    værdierne til ? i condition, i samme rækkefølge
+     */
+    public static <T extends TableData> int SetNull(Class<T> type, List<String> columns, String condition,
+            Object... params) throws SQLException {
+        if (condition.length() <= 0)
+            throw new SQLException("condition cannot be null!");
+        if (columns.isEmpty())
+            throw new SQLException("No columns have been given!");
+        String table = type.getSimpleName();
+        for (String column : columns) {
+            try {
+                type.getField(column);
+            } catch (NoSuchFieldException e) {
+                throw new SQLException("Ukendt kolonne i " + table + ": " + column, e);
+            }
+        }
+        Connection connection = null;
+        try {
+            // Forbindelsen fra en igangværende transaktion, ellers en ny (se connect)
+            connection = connect();
+
+            String cmd = String.format("update \"%s\" set %s = null where %s", table,
+                    String.join(" = null, ", columns), condition);
+            log.debug("SQL: {}", cmd);
+            PreparedStatement prepStatement = connection.prepareStatement(cmd);
+            setParams(prepStatement, 0, params);
+            return prepStatement.executeUpdate();
+        } finally {
+            release(connection);
+        }
+    }
+
+    /**
      * Execute a sql "Delete" command.
      *
-     * <pre>
      * Delete(Clients.class, "id = ?", id);
-     * </pre>
      *
      * @param condition det, der står efter WHERE, med ? for hver værdi. Må ikke være tom.
      * @param params    værdierne til ? i condition, i samme rækkefølge
