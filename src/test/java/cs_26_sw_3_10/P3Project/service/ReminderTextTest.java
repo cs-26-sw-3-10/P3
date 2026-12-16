@@ -46,6 +46,19 @@ class ReminderTextTest {
         assertNull(text(appointment(true), patient(true), "Planlagt"));
     }
 
+    @Test
+    void waitingAndFailedMoveNoticeIsShown() {
+        Appointments a = appointment(true);
+        a.startTime = Timestamp.from(Instant.now().plusSeconds(7 * 24 * 3600));
+        a.moveNoticeAt = Timestamp.from(Instant.now().minusSeconds(60));
+        assertEquals("SMS om flytningen venter på at blive sendt", text(a, patient(true), "Planlagt"));
+        assertEquals("Ingen SMS-påmindelse", text(a, patient(false), "Planlagt"));
+
+        a.moveNoticeAt = null;
+        a.moveNoticeAttempts = 3;
+        assertEquals("SMS om flytningen kunne ikke sendes", text(a, patient(true), "Planlagt"));
+    }
+
     private static String text(Appointments a, Clients c, String status) {
         return AppointmentService.reminderText(a, c, status);
     }

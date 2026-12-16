@@ -30,8 +30,10 @@ public class PatientService {
     private static final DateTimeFormatter BIRTH_DATE = DateTimeFormatter.ofPattern("dd-MM-yyyy");
     private static final DateTimeFormatter NEXT_APPOINTMENT = DateTimeFormatter.ofPattern("EEE d. MMM · HH:mm", DANISH);
 
-    /** En ny patient er inaktiv, indtil der bookes en aftale (jf. tilstandsdiagrammet) */
-    public static final String NEW_PATIENT_STATUS = "Inaktiv";
+    /** Patienten har en næste aftale. Udregnes i toRow og gemmes ikke i databasen. */
+    public static final String ACTIVE_STATUS = "Aktiv";
+    /** Patienten har ingen næste aftale. Gemmes også for alle, der ikke er afsluttet. */
+    public static final String INACTIVE_STATUS = "Inaktiv";
     /** En afsluttet patient kan ikke bookes, men journalen bevares */
     public static final String CLOSED_STATUS = "Afsluttet";
 
@@ -77,7 +79,7 @@ public class PatientService {
         client.postalCode = address.postalCode();
         client.city = address.city();
         client.consentAt = consent ? Timestamp.from(Instant.now()) : null;
-        client.status = NEW_PATIENT_STATUS;
+        client.status = INACTIVE_STATUS;
         client.notify = smsReminders;
 
         SqlCall.execute(() -> SqlHandler.Insert(client));
@@ -162,10 +164,10 @@ public class PatientService {
         return true;
     }
 
-    /** Genoptager en afsluttet patient. Den er Inaktiv, indtil der bookes en aftale, ligesom en ny. */
+    /** Genoptager en afsluttet patient, som så er Aktiv eller Inaktiv ud fra sin næste aftale, ligesom alle andre. */
     public void reopenPatient(UUID id) {
         Clients changes = new Clients();
-        changes.status = NEW_PATIENT_STATUS;
+        changes.status = INACTIVE_STATUS;
         SqlCall.execute(() -> SqlHandler.Update(changes, "id = ? AND status = ?", id, CLOSED_STATUS));
     }
 
@@ -189,12 +191,22 @@ public class PatientService {
 
     // Oversætter en række fra "Clients" til det, siderne viser
     private PatientRow toRow(Clients client) {
+        String next = nextAppointment(client.id);
         return new PatientRow(client.id, client.name,
             client.birthDate == null ? null : client.birthDate.format(BIRTH_DATE),
-            client.cpr, client.phone, nextAppointment(client.id), client.status,
+            client.cpr, client.phone, next, status(client, next),
             new Address(client.street, client.houseNum, client.roomNum, client.postalCode, client.city),
             client.consentAt == null ? null
                 : client.consentAt.toInstant().atZone(AppointmentService.ZONE).format(BIRTH_DATE));
+    }
+
+    // Kun Afsluttet læses fra databasen. Aktiv og Inaktiv følger af den næste aftale, så status
+    // også passer, når en aftale er overstået, aflyses, flyttes eller slettes.
+    private static String status(Clients client, String nextAppointment) {
+        if (CLOSED_STATUS.equalsIgnoreCase(client.status)) {
+            return CLOSED_STATUS;
+        }
+        return nextAppointment == null ? INACTIVE_STATUS : ACTIVE_STATUS;
     }
 
     // Patientens næste aftale fra nu af, fx "Man. 2. nov. · 09:00", eller null. Aflyste tæller ikke.

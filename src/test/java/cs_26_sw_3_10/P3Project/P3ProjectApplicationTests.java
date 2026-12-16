@@ -14,12 +14,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -69,6 +74,10 @@ class P3ProjectApplicationTests {
         registry.add("ADMIN_USERNAME", () -> ADMIN);
         registry.add("ADMIN_PASSWORD", () -> ADMIN_PASSWORD);
         registry.add("SMS_REMINDERS_ENABLED", () -> "false");
+        registry.add("CLINIC_PRACTITIONER_NAME", () -> "Test Behandler");
+        registry.add("CLINIC_PRACTITIONER_CVR", () -> "12345678");
+        registry.add("CLINIC_PRACTITIONER_PHONE", () -> "11 22 33 44");
+        registry.add("CLINIC_PRACTITIONER_ADDRESS", () -> "Prøvevej 1, 9000 Aalborg");
     }
 
     @AfterAll
@@ -205,6 +214,25 @@ class P3ProjectApplicationTests {
     }
 
     @Test
+    void exportedJournalShowsThePractitionersDetails() throws Exception {
+        UUID id = newPatient("Eksport Test");
+
+        byte[] docx = mvc.perform(get("/patienter/" + id + "/eksport")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsByteArray();
+
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(docx));
+             XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
+            String text = extractor.getText();
+            for (String expected : List.of("Test Behandler", "CVR: 12345678", "Telefon: 11 22 33 44",
+                    "Adresse: Prøvevej 1, 9000 Aalborg")) {
+                assertTrue(text.contains(expected), "mangler i Word-filen: " + expected);
+            }
+        }
+    }
+
+    @Test
     void patientCanBeEditedThroughTheForm() throws Exception {
         UUID id = newPatient("Rediger Mig");
 
@@ -280,10 +308,18 @@ class P3ProjectApplicationTests {
     }
 
     @Test
+    void timeCanBeReservedWithoutAPatient() throws Exception {
+        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-04").param("time", "10:00")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Reserveret tid"));
+    }
+
+    @Test
     void invalidBookingGivesDanishErrorAsJson() throws Exception {
-        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-03").param("time", "10:00")
+        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-03")
                 .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("Vælg patient, dato og tidspunkt."));
+            .andExpect(jsonPath("$.error").value("Vælg dato og tidspunkt."));
     }
 }

@@ -180,6 +180,44 @@ class PatientServiceTest {
     }
 
     @Test
+    void patientIsActiveOnlyWhileThereIsANextAppointment() throws SQLException {
+        UUID id = patients.addPatient("Status Test", null, null, "20112233", null, NO_ADDRESS, false, false).id();
+        assertEquals("Inaktiv", status(id));
+
+        // Aflyst og genoptaget
+        UUID appointment = appointments.book(id, LocalDate.of(2032, 6, 10), LocalTime.of(9, 0), 60).id();
+        assertEquals("Aktiv", status(id));
+        appointments.setStatus(appointment, "Aflyst");
+        assertEquals("Inaktiv", status(id));
+        appointments.setStatus(appointment, "Planlagt");
+        assertEquals("Aktiv", status(id));
+
+        // Overstået
+        db.execute("UPDATE \"Appointments\" SET starttime = now() - interval '2 hours', endtime = now() - interval '1 hour'"
+            + " WHERE id = '" + appointment + "'");
+        assertEquals("Inaktiv", status(id));
+
+        // Slettet
+        UUID next = appointments.book(id, LocalDate.of(2032, 6, 11), LocalTime.of(9, 0), 60).id();
+        assertEquals("Aktiv", status(id));
+        appointments.delete(next);
+        assertEquals("Inaktiv", status(id));
+    }
+
+    // Patienter, der blev gemt som Aktiv før reglen, skal også følge deres næste aftale
+    @Test
+    void storedActiveStatusIsIgnored() throws SQLException {
+        UUID id = patients.addPatient("Gammel Aktiv", null, null, "20112233", null, NO_ADDRESS, false, false).id();
+        db.execute("UPDATE \"Clients\" SET status = 'Aktiv' WHERE id = '" + id + "'");
+
+        assertEquals("Inaktiv", status(id));
+    }
+
+    private static String status(UUID id) {
+        return patients.patient(id).orElseThrow().status();
+    }
+
+    @Test
     void noNextAppointmentWhenAllAreCancelled() {
         UUID id = patients.addPatient("Kun Aflyst", null, null, "20112233", null, NO_ADDRESS, false, false).id();
         var cancelled = appointments.book(id, LocalDate.of(2032, 6, 3), LocalTime.of(9, 0), 60);

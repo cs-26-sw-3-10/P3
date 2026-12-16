@@ -65,7 +65,7 @@ public class JournalExportService {
     private static final int INDENT_LABEL = 284;
     private static final int INDENT_TEXT = 567;
 
-    // Behandlerens oplysninger. Kan sættes i application.yaml under clinic.*; ellers bruges standardværdierne.
+    // Behandlerens oplysninger. Sættes i .env (CLINIC_PRACTITIONER_...), se application.yaml.
     private final String clinicName;
     private final String practitionerName;
     private final String practitionerCvr;

@@ -1,12 +1,17 @@
 package cs_26_sw_3_10.P3Project.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -33,6 +38,7 @@ class AppointmentReminderServiceTest {
 
     private TestDatabase db;
     private final List<Long> sentTo = new CopyOnWriteArrayList<>();
+    private static final AppointmentService appointments = new AppointmentService(null);
     private boolean failSending;
     private AppointmentReminderService reminders;
 
@@ -118,7 +124,129 @@ class AppointmentReminderServiceTest {
         assertTrue(sentTo.isEmpty());
     }
 
+    // ---------------------------------------------------------------- flyttede aftaler
+
+    @Test
+    void severalMovesGiveOneSmsAndHoldBackTheReminder() throws SQLException {
+        UUID anna = patient("Anna", "20112233", true);
+        UUID id = appointment(anna, Duration.ofDays(10), "Planlagt", true);
+        String firstTime = movedColumn(id, "starttime");
+
+        move(id, 12);
+        move(id, 14);
+        assertEquals(firstTime, movedColumn(id, "movedfrom"), "patienten kender stadig kun den første tid");
+
+        // Det er blevet tid til at sende, og aftalen er rykket så tæt på, at påmindelsen også kunne sendes
+        noticeIsDue(id);
+        startsIn(id, "3 hours");
+        assertEquals(0, reminders.sendDueReminders(), "påmindelsen venter på SMS'en om flytningen");
+        assertEquals(1, reminders.sendMoveNotices());
+        assertEquals(1, sentTo.size());
+
+        assertNull(movedColumn(id, "movenoticeat"));
+        assertEquals("Sendt", status(id), "SMS'en om flytningen gælder også som påmindelse");
+        assertEquals(0, reminders.sendMoveNotices());
+        assertEquals(0, reminders.sendDueReminders());
+    }
+
+    @Test
+    void moveFarAheadStillGetsAReminderLater() throws SQLException {
+        UUID id = appointment(patient("Anna", "20112233", true), Duration.ofDays(10), "Planlagt", true);
+        move(id, 12);
+        noticeIsDue(id);
+
+        assertEquals(1, reminders.sendMoveNotices());
+        assertNull(status(id));
+
+        startsIn(id, "20 hours");
+        assertEquals(1, reminders.sendDueReminders());
+    }
+
+    @Test
+    void noSmsWhenMovedBackCancelledOrWithoutConsent() throws SQLException {
+        UUID anna = patient("Anna", "20112233", true);
+        UUID movedBack = appointments.book(anna, day(20), LocalTime.of(10, 0), 60).id();
+        appointments.move(movedBack, day(23), LocalTime.of(10, 0), 60);
+        assertNotNull(movedColumn(movedBack, "movenoticeat"));
+        appointments.move(movedBack, day(20), LocalTime.of(10, 0), 60);
+        assertNull(movedColumn(movedBack, "movenoticeat"));
+
+        UUID cancelled = appointment(anna, Duration.ofDays(30), "Planlagt", true);
+        move(cancelled, 32);
+        noticeIsDue(cancelled);
+        appointments.setStatus(cancelled, "Aflyst");
+
+        UUID noSms = appointment(patient("Bo", "30445566", false), Duration.ofDays(40), "Planlagt", true);
+        move(noSms, 42);
+        assertNull(movedColumn(noSms, "movenoticeat"));
+
+        // Fravælger SMS, efter aftalen er flyttet
+        UUID clara = patient("Clara", "40445566", true);
+        UUID optedOut = appointment(clara, Duration.ofDays(50), "Planlagt", true);
+        move(optedOut, 52);
+        noticeIsDue(optedOut);
+        new PatientService(null).setSmsReminders(clara, false);
+
+        assertEquals(0, reminders.sendMoveNotices());
+        assertTrue(sentTo.isEmpty());
+    }
+
+    @Test
+    void failedMoveNoticeIsTriedThreeTimesAndThenLetsTheReminderThrough() throws SQLException {
+        UUID id = appointment(patient("Anna", "20112233", true), Duration.ofDays(10), "Planlagt", true);
+        move(id, 12);
+        noticeIsDue(id);
+        startsIn(id, "3 hours");
+        failSending = true;
+
+        reminders.sendMoveNotices();
+        assertEquals("1", movedColumn(id, "movenoticeattempts"));
+        assertNotNull(movedColumn(id, "movedfrom"));
+        reminders.sendMoveNotices();
+        reminders.sendMoveNotices();
+        assertEquals("3", movedColumn(id, "movenoticeattempts"));
+        assertNull(movedColumn(id, "movenoticeat"));
+
+        failSending = false;
+        assertEquals(0, reminders.sendMoveNotices());
+        assertEquals(1, reminders.sendDueReminders());
+    }
+
+    @Test
+    void outdatedMoveNoticeIsNotSent() throws SQLException {
+        UUID id = appointment(patient("Anna", "20112233", true), Duration.ofDays(10), "Planlagt", true);
+        move(id, 12);
+        db.execute("UPDATE \"Appointments\" SET movenoticeat = now() - interval '2 days' WHERE id = '" + id + "'");
+        startsIn(id, "3 hours");
+
+        assertEquals(0, reminders.sendMoveNotices());
+        assertEquals(1, reminders.sendDueReminders(), "en forældet besked holder ikke påmindelsen tilbage");
+    }
+
     // ---------------------------------------------------------------- hjælpemetoder
+
+    private static void move(UUID appointment, int daysAhead) {
+        appointments.move(appointment, day(daysAhead), LocalTime.of(10, 0), 60);
+    }
+
+    // En dag om så mange dage; er det en søndag, dagen efter
+    private static LocalDate day(int daysAhead) {
+        LocalDate day = LocalDate.now(AppointmentService.ZONE).plusDays(daysAhead);
+        return day.getDayOfWeek() == DayOfWeek.SUNDAY ? day.plusDays(1) : day;
+    }
+
+    private void noticeIsDue(UUID appointment) throws SQLException {
+        db.execute("UPDATE \"Appointments\" SET movenoticeat = now() - interval '1 minute' WHERE id = '" + appointment + "'");
+    }
+
+    private void startsIn(UUID appointment, String interval) throws SQLException {
+        db.execute("UPDATE \"Appointments\" SET starttime = now() + interval '" + interval + "', endtime = now() + interval '"
+            + interval + "' + interval '1 hour' WHERE id = '" + appointment + "'");
+    }
+
+    private String movedColumn(UUID appointment, String column) throws SQLException {
+        return db.queryString("SELECT " + column + "::text FROM \"Appointments\" WHERE id = '" + appointment + "'");
+    }
 
     private static UUID patient(String name, String phone, boolean notify) throws SQLException {
         Clients client = new Clients();

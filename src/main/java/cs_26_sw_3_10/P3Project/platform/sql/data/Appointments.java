@@ -20,6 +20,11 @@ public class Appointments extends TableData {
     public String reminderStatus;
     public Timestamp reminderSentAt;
     public Integer reminderAttempts;
+    /** SMS om en flytning: tidspunktet, patienten sidst har fået at vide. Tom, hvis der ikke mangler en besked. */
+    public Timestamp movedFrom;
+    /** Hvornår SMS'en om flytningen tidligst sendes. Tom, hvis der ikke mangler en besked. */
+    public Timestamp moveNoticeAt;
+    public Integer moveNoticeAttempts;
 
     /** Bruges af SqlHandler.Select, som udfylder felterne bagefter */
     public Appointments() {
