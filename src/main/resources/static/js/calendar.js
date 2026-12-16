@@ -241,9 +241,20 @@ button.insertAdjacentHTML('afterbegin', `
     },
 
     // Klik på en tom dag eller et tidspunkt: book en tid der
-    dateClick: function(info) {
-      openBooking(info.date, info.allDay ? null : info.date);
-    },
+    
+dateClick: function(info) {
+
+    // Fjern markering, hvis en aftale er valgt
+    if (selectedAppointment) {
+        clearSelection();
+        patientEdit.hidden = true;
+        return;
+    }
+
+    // Ellers åbn bookingvinduet
+    openBooking(info.date, info.allDay ? null : info.date);
+},
+
 
     // Ugenummer og datointerval
     datesSet: function(info) {
@@ -290,6 +301,15 @@ button.insertAdjacentHTML('afterbegin', `
       if (status === 'Færdig') classes.push('kst-done');
       if (status === 'Aflyst') classes.push('kst-cancelled');
       if (info.event.id === selectedId) classes.push('kst-selected');
+
+      // Mørkegrøn hvis aftalen har en patient
+const patientId = info.event.extendedProps.patientId;
+
+if (patientId !== null &&
+    patientId !== undefined &&
+    patientId !== '') {
+    classes.push('kst-has-patient');
+}
 
       return classes;
     },
@@ -484,11 +504,28 @@ const confirmed = await new Promise(resolve => {
     panelContent.hidden = false;
   }
 
-  function clearSelection() {
+  
+function clearSelection() {
+    const previous = selectedAppointment;
+
     selectedAppointment = null;
     selectedId = null;
+
+    // Opdater den tidligere aftales markering
+    if (previous && calendar.getEventById(previous.id)) {
+        previous.setProp('classNames', []);
+    }
+
+    // Skjul evt. åbne handlinger
+    deleteWarning.hidden = true;
+    deleteLink.hidden = false;
+    panelError.hidden = true;
+    closeMoveForm();
+
+    // Vis den tomme tilstand i sidepanelet
     showAppointment();
-  }
+}
+
 
   function showPanelError(message) {
     panelError.textContent = message;
@@ -784,6 +821,85 @@ function openBooking(date, time) {
   // Vis kalenderen, efter alle knapper er registreret
   calendar.render();
   addViewIcons();
+
+
+/* Fjern markering ved klik uden for kalenderen */
+document.addEventListener('click', function(e) {
+
+    // Ingen aftale markeret
+    if (!selectedAppointment) return;
+
+    // Klik inde i kalenderen skal ikke fjerne markeringen
+    if (e.target.closest('#calendar')) return;
+
+    // Knapper og formularer i sidepanelet skal stadig virke
+    if (e.target.closest(
+        '#appointmentPanel button, ' +
+        '#appointmentPanel a, ' +
+        '#appointmentPanel input, ' +
+        '#appointmentPanel select, ' +
+        '#appointmentPanel form, ' +
+        '#appointmentPanel label, dialog'
+    )) return;
+
+    // Klik andre steder fjerner markeringen
+    clearSelection();
+
+}, true);
+
+
+// Rediger patient på eksisterende aftale
+const patientEdit = document.getElementById('patientEdit');
+const patientEditSelect = document.getElementById('patientEditSelect');
+
+document.getElementById('editPatientButton')
+    .addEventListener('click', function() {
+        if (!selectedAppointment) return;
+
+        // Vælg den nuværende patient
+        patientEditSelect.value =
+            selectedAppointment.extendedProps.patientId ?? '';
+
+        panelError.hidden = true;
+        patientEdit.hidden = false;
+    });
+
+// Fortryd ændringen
+document.getElementById('cancelPatientEdit')
+    .addEventListener('click', function() {
+        patientEdit.hidden = true;
+    });
+
+// Gem ændringen i databasen
+patientEdit.addEventListener('submit', async function(e) {
+    e.preventDefault();
+
+    if (!selectedAppointment) return;
+
+    const saveButton = patientEdit.querySelector(
+        'button[type="submit"]'
+    );
+
+    saveButton.disabled = true;
+    panelError.hidden = true;
+
+    try {
+        await post(
+            `/kalender/aftaler/${selectedAppointment.id}/patient`,
+            { patientId: patientEditSelect.value }
+        );
+
+        patientEdit.hidden = true;
+        calendar.refetchEvents();
+
+    } catch (error) {
+        showPanelError(error.message);
+    } finally {
+        saveButton.disabled = false;
+    }
+});
+
+
 
   // "Book tid" fra patientjournalen åbner bookingvinduet med det samme
   if (new URLSearchParams(window.location.search).get('book') === '1') {

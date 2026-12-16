@@ -224,6 +224,95 @@ public CalendarEvent book(UUID patientId, LocalDate date,
         }
     }
 
+
+/**
+ * Tilføjer, skifter eller fjerner patient på en aftale.
+ * Dato, tidspunkt og aftale-ID bevares.
+ */
+@Transactional
+public void setPatient(UUID appointmentId, UUID patientId) {
+
+    // Find den eksisterende aftale
+    Appointments current = SqlCall.execute(() ->
+        SqlHandler.Select(
+            Appointments.class,
+            "id = ?",
+            appointmentId
+        )
+    ).stream().findFirst()
+     .orElseThrow(() ->
+         new AppointmentException("Aftalen findes ikke.")
+     );
+
+    // Kun planlagte aftaler kan få ændret patient
+    if (!PLANNED.equals(current.status)) {
+        throw new AppointmentException(
+            "Kun planlagte aftaler kan få ændret patient."
+        );
+    }
+
+    // Hvis patienten ikke er ændret, gør vi ingenting
+    if (java.util.Objects.equals(current.clientId, patientId)) {
+        return;
+    }
+
+    // Kontrollér at patienten findes og ikke er afsluttet
+    if (patientId != null) {
+
+        Clients client = SqlCall.execute(() ->
+            SqlHandler.Select(Clients.class, "id = ?", patientId)
+        ).stream().findFirst()
+         .orElseThrow(() ->
+             new AppointmentException("Patienten findes ikke.")
+         );
+
+        if ("Afsluttet".equalsIgnoreCase(client.status)) {
+            throw new AppointmentException(
+                "Patienten er afsluttet og kan ikke tilknyttes."
+            );
+        }
+    }
+
+    // Opret opdateret aftale med samme ID og tidspunkter
+    Appointments updated = new Appointments(
+        current.id,
+        patientId,
+        current.startTime,
+        current.endTime,
+        patientId != null
+    );
+
+    updated.status = current.status;
+
+    // Erstat den gamle række med den opdaterede
+    SqlCall.execute(() ->
+        SqlHandler.Delete(
+            Appointments.class,
+            "id = ?",
+            appointmentId
+        )
+    );
+
+    writeChecked(() -> SqlHandler.Insert(updated));
+
+    // Aktivér patienten, hvis vedkommende er inaktiv
+    if (patientId != null) {
+
+        Clients changes = new Clients();
+        changes.status = "Aktiv";
+
+        SqlCall.execute(() ->
+            SqlHandler.Update(
+                changes,
+                "id = ? AND status = ?",
+                patientId,
+                "Inaktiv"
+            )
+        );
+    }
+}
+
+
     /** Sletter en aftale, der er oprettet ved en fejl. En aflysning skal i stedet have status Aflyst. */
     public void delete(UUID appointmentId) {
         int rows = SqlCall.execute(() -> SqlHandler.Delete(Appointments.class, "id = ?", appointmentId));
