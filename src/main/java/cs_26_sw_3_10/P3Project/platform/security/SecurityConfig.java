@@ -25,7 +25,6 @@ import jakarta.servlet.http.HttpSession;
  */
 @Configuration
 public class SecurityConfig {
-
     /**
      * Kæden af sikkerhedstjek, som alle forespørgsler går igennem,
      * før de når frem til vores controllers.
