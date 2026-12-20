@@ -2,7 +2,6 @@ package cs_26_sw_3_10.P3Project.platform.security;
 
 import cs_26_sw_3_10.P3Project.platform.sql.SqlHandler;                 
 import cs_26_sw_3_10.P3Project.platform.sql.data.Cookies;
-import cs_26_sw_3_10.P3Project.platform.sql.data.Users;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,7 +26,7 @@ public class CookieCreater {
     private final SecureRandom random = new SecureRandom();
     
     public void remember(String username, HttpServletRequest req, HttpServletResponse res) {
-         purgeExpired();
+        purgeExpired();
            
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
@@ -62,7 +61,6 @@ public class CookieCreater {
 
             Cookies e = rows.get(0);
             if (Instant.now().getEpochSecond() >= e.expiration) {
-                forget(req);
                 return false;
             }
             return e.username.trim().equals(username)
@@ -76,20 +74,7 @@ public class CookieCreater {
         }
     }
     
-    
-    
-    /** Removes this browser's token. */
-    public void forget(HttpServletRequest req) {
-        String[] parts = readCookie(req);
-        if (parts == null) return;
-        try {
-            SqlHandler.Delete(Cookies.class, " id = '" + parts[0] + "'");
-        } catch (SQLException e) {
-            e.printStackTrace();
-        }
-    }
-    
-        /** Returns {id, token} from the cookie, or null if missing or malformed. */
+    /** Returns {id, token} from the cookie, or null if missing or malformed. */
     private String[] readCookie(HttpServletRequest req) {
         if (req.getCookies() == null) return null;
         for (Cookie c : req.getCookies()) {
@@ -106,7 +91,6 @@ public class CookieCreater {
         return null;
     }
 
-    
       //deletes all the expired cookies in the database
        private void purgeExpired() {
         try {
