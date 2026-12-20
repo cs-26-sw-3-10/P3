@@ -34,7 +34,7 @@ public class CookieCreater {
         UUID id = UUID.randomUUID();
         Long expires = Instant.now().plus(LIFETIME).getEpochSecond();
                 
-        Cookies cookie = new Cookies(id, username, token, expires, userAgent(req) );
+        Cookies cookie = new Cookies(id, username, token, expires);
         try {
             SqlHandler.Insert(cookie);
         } catch (SQLException e) {
@@ -66,8 +66,7 @@ public class CookieCreater {
             return e.username.trim().equals(username)
                     && MessageDigest.isEqual(
                             e.token.trim().getBytes(StandardCharsets.UTF_8),
-                            parts[1].getBytes(StandardCharsets.UTF_8))
-                    && e.useragent.trim().equals(userAgent(req).trim());
+                            parts[1].getBytes(StandardCharsets.UTF_8));
         } catch (SQLException | NumberFormatException ex) {
             ex.printStackTrace();
             return false;   // on any error, fall back to asking for the 2FA code
@@ -99,11 +98,5 @@ public class CookieCreater {
         } catch (SQLException e) {
             e.printStackTrace();
         }
-    }
-    
-    
-  private String userAgent(HttpServletRequest req) {
-        String ua = req.getHeader("User-Agent");
-        return ua == null ? "" : ua;
     }
 }

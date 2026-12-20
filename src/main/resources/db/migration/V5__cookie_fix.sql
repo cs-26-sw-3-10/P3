@@ -1,0 +1,1 @@
+ALTER TABLE "Cookies" DROP COLUMN IF EXISTS useragent;
