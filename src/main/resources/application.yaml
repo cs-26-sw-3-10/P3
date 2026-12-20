@@ -2,8 +2,18 @@ spring:
   application:
     name: P3Project
   config:
-    import: optional:file:.env[.properties]
+    # [.env] læser filen som UTF-8 (se EnvFileLoader)
+    import: optional:file:.env[.env]
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
+
+# Behandlerens oplysninger i Word-eksporten. Telefonnummeret bruges også i SMS-påmindelserne.
+# De rigtige værdier skrives i .env, så de ikke kommer med i git.
+clinic:
+  practitioner:
+    name: ${CLINIC_PRACTITIONER_NAME:Tina}
+    cvr: ${CLINIC_PRACTITIONER_CVR:}
+    phone: ${CLINIC_PRACTITIONER_PHONE:}
+    address: ${CLINIC_PRACTITIONER_ADDRESS:}

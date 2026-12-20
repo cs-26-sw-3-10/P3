@@ -1,6 +1,7 @@
 package cs_26_sw_3_10.P3Project.platform.sql;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -63,6 +64,30 @@ class SqlHandlerTest {
         assertEquals("Aalborg", read.city);
         assertEquals("20112233", read.phone, "felter, der er null i changes, bevares");
         assertEquals("Update Test", read.name);
+    }
+
+    @Test
+    void setNullClearsOnlyTheGivenColumns() throws SQLException {
+        Clients client = client("SetNull Test");
+        client.phone = "20112233";
+        client.email = "a@example.com";
+        client.city = "Aalborg";
+        SqlHandler.Insert(client);
+
+        assertEquals(1, SqlHandler.SetNull(Clients.class, List.of("email", "city"), "id = ?", client.id));
+
+        Clients read = SqlHandler.Select(Clients.class, "id = ?", client.id).get(0);
+        assertNull(read.email);
+        assertNull(read.city);
+        assertEquals("20112233", read.phone);
+    }
+
+    @Test
+    void setNullRejectsUnknownColumnsAndEmptyCondition() {
+        assertThrows(SQLException.class,
+            () -> SqlHandler.SetNull(Clients.class, List.of("email = 'x', city"), "id = ?", UUID.randomUUID()));
+        assertThrows(SQLException.class, () -> SqlHandler.SetNull(Clients.class, List.of(), "id = ?", UUID.randomUUID()));
+        assertThrows(SQLException.class, () -> SqlHandler.SetNull(Clients.class, List.of("email"), ""));
     }
 
     @Test

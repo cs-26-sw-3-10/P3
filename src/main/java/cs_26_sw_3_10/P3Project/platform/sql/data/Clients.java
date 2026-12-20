@@ -27,7 +27,7 @@ public class Clients extends TableData {
     public String postalCode;
     public String street;
     public String city;
-    /** Aktiv, Inaktiv eller Afsluttet */
+    /** Kun Afsluttet har betydning her. Aktiv og Inaktiv udregnes fra den næste aftale (se PatientService). */
     public String status;
     /** Samtykke til SMS-påmindelser */
     public Boolean notify;

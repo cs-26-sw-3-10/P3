@@ -59,7 +59,7 @@ public class CalendarController {
     public String calendar(@RequestParam(required = false) UUID patient, Model model) {
         // Kun patienter, der kan bookes (ikke afsluttede)
         List<PatientRow> patients = patientService.patients().stream()
-            .filter(p -> !"Afsluttet".equalsIgnoreCase(p.status()))
+            .filter(p -> !PatientService.CLOSED_STATUS.equalsIgnoreCase(p.status()))
             .toList();
         model.addAttribute("patients", patients);
         model.addAttribute("selectedPatient", patient);
@@ -97,6 +97,22 @@ public class CalendarController {
         appointmentService.setStatus(id, status);
         return ResponseEntity.noContent().build();
     }
+
+    
+/**
+ * Tilføj, skift eller fjern patient på en eksisterende aftale.
+ * Aftalens dato og tidspunkt ændres ikke.
+ */
+@PostMapping("/kalender/aftaler/{id}/patient")
+public ResponseEntity<Void> setPatient(
+        @PathVariable UUID id,
+        @RequestParam(required = false) UUID patientId) {
+
+    appointmentService.setPatient(id, patientId);
+
+    return ResponseEntity.noContent().build();
+}
+
 
     @PostMapping("/kalender/aftaler/{id}/slet")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {

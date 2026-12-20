@@ -299,11 +299,13 @@ input {
     border-bottom: 1px solid var(--line);
 }
 
-.table .actions {
+/* Linket "Åbn journal" i sidste kolonne. Eget klassenavn, så den generelle .actions-regel
+   (display: flex) ikke gør cellen til en flex-boks, der ikke flugter med rækken. */
+.table .row-link {
     text-align: right;
 }
 
-.table .actions a {
+.table .row-link a {
     color: inherit;
 }
 
@@ -391,6 +393,25 @@ input.invalid {
     justify-content: flex-end;
     gap: 8px;
     margin-top: 8px;
+}
+
+/* Afslut eller genoptag patienten, under formularen "Rediger patient" */
+.patient-status {
+    max-width: 480px;
+    margin-top: 32px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
+}
+
+.patient-status h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+}
+
+.patient-status p {
+    margin: 0 0 12px;
+    font-size: 14px;
+    line-height: 1.5;
 }
 
 /* Kalenderens grunddesign */
@@ -1651,4 +1672,47 @@ input.pin-input:focus {
 
 .move-confirm-dialog .booking-actions button {
     white-space: nowrap;
+}
+
+
+
+/* Mørkegrønne aftaler med en tilknyttet patient */
+#calendar .fc-event.kst-event.kst-has-patient {
+    --card-bg: #2e6044 !important;
+    --card-border: #204b32 !important;
+    --card-accent: #173926 !important;
+
+    background: var(--card-bg) !important;
+    border-color: var(--card-border) !important;
+}
+
+/* Hvid tekst, så indholdet stadig er let at læse */
+#calendar .kst-event.kst-has-patient .fc-event-main,
+#calendar .kst-event.kst-has-patient .fc-event-main * {
+    color: #ffffff !important;
+}
+
+/* Behold statusmarkeringer tydelige */
+#calendar .kst-event.kst-has-patient.kst-cancelled {
+    --card-accent: #f28a9a !important;
+}
+
+#calendar .kst-event.kst-has-patient.kst-done {
+    --card-accent: #bdc9c0 !important;
+}
+
+#patientEdit[hidden] {
+    display: none !important;
+}
+
+#patientEdit {
+    margin: 12px 0;
+}
+
+#patientEdit select {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #cbdccd;
+    border-radius: 8px;
+    background: white;
 }

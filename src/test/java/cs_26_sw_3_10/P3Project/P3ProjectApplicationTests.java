@@ -12,13 +12,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +32,7 @@ import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -38,6 +45,7 @@ import cs_26_sw_3_10.P3Project.service.Address;
 import cs_26_sw_3_10.P3Project.service.JournalService;
 import cs_26_sw_3_10.P3Project.service.NoteVersion;
 import cs_26_sw_3_10.P3Project.service.NoteView;
+import cs_26_sw_3_10.P3Project.service.PatientDetails;
 import cs_26_sw_3_10.P3Project.service.PatientService;
 import cs_26_sw_3_10.P3Project.support.TestDatabase;
 import jakarta.servlet.RequestDispatcher;
@@ -66,6 +74,10 @@ class P3ProjectApplicationTests {
         registry.add("ADMIN_USERNAME", () -> ADMIN);
         registry.add("ADMIN_PASSWORD", () -> ADMIN_PASSWORD);
         registry.add("SMS_REMINDERS_ENABLED", () -> "false");
+        registry.add("CLINIC_PRACTITIONER_NAME", () -> "Test Behandler");
+        registry.add("CLINIC_PRACTITIONER_CVR", () -> "12345678");
+        registry.add("CLINIC_PRACTITIONER_PHONE", () -> "11 22 33 44");
+        registry.add("CLINIC_PRACTITIONER_ADDRESS", () -> "Prøvevej 1, 9000 Aalborg");
     }
 
     @AfterAll
@@ -81,6 +93,9 @@ class P3ProjectApplicationTests {
 
     @Autowired
     private JournalService journal;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     private MockMvc mvc;
 
@@ -199,6 +214,92 @@ class P3ProjectApplicationTests {
     }
 
     @Test
+    void exportedJournalShowsThePractitionersDetails() throws Exception {
+        UUID id = newPatient("Eksport Test");
+
+        byte[] docx = mvc.perform(get("/patienter/" + id + "/eksport")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsByteArray();
+
+        try (XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(docx));
+             XWPFWordExtractor extractor = new XWPFWordExtractor(document)) {
+            String text = extractor.getText();
+            for (String expected : List.of("Test Behandler", "CVR: 12345678", "Telefon: 11 22 33 44",
+                    "Adresse: Prøvevej 1, 9000 Aalborg")) {
+                assertTrue(text.contains(expected), "mangler i Word-filen: " + expected);
+            }
+        }
+    }
+
+    @Test
+    void patientCanBeEditedThroughTheForm() throws Exception {
+        UUID id = newPatient("Rediger Mig");
+
+        mvc.perform(get("/patienter/" + id + "/rediger").with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Rediger patient")))
+            .andExpect(content().string(containsString("value=\"1985-03-12\"")))
+            .andExpect(content().string(containsString("action=\"/patienter/" + id + "\"")));
+
+        mvc.perform(post("/patienter/" + id).param("name", "Rettet Navn").param("phone", "30112233")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(redirectedUrl("/patienter/" + id));
+
+        assertEquals("Rettet Navn", patients.details(id).orElseThrow().name());
+        assertNull(patients.details(id).orElseThrow().birthDate());
+    }
+
+    @Test
+    void invalidEditShowsTheFormAgainAndSavesNothing() throws Exception {
+        UUID id = newPatient("Uændret");
+
+        mvc.perform(post("/patienter/" + id).param("name", "").param("phone", "123456789").param("smsReminders", "true")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Navn skal udfyldes")))
+            .andExpect(content().string(containsString("SMS-påmindelser kræver et mobilnummer")))
+            .andExpect(content().string(containsString("Gem ændringer")));
+
+        assertEquals("Uændret", patients.details(id).orElseThrow().name());
+    }
+
+    @Test
+    void newPatientFormStillWorks() throws Exception {
+        mvc.perform(get("/patienter/ny").with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isOk())
+            .andExpect(content().string(containsString("Opret patient")))
+            .andExpect(content().string(containsString("action=\"/patienter\"")));
+    }
+
+    @Test
+    void editingAnUnknownPatientGivesNotFound() throws Exception {
+        mvc.perform(get("/patienter/" + UUID.randomUUID() + "/rediger")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true))
+            .andExpect(status().isNotFound());
+    }
+
+    // Opdateringen er to skrivninger: felterne med værdi og de tømte felter. Fejler den sidste
+    // (her pga. en midlertidig regel i databasen), skal den første også rulles tilbage.
+    @Test
+    void failedUpdateChangesNothing() throws Exception {
+        UUID id = newPatient("Før Fejl");
+        jdbc.execute("ALTER TABLE \"Clients\" ADD CONSTRAINT test_email CHECK (id <> '" + id + "' OR email IS NOT NULL)");
+        try {
+            assertThrows(RuntimeException.class, () -> patients.updatePatient(id, new PatientDetails("Efter Fejl",
+                null, null, "20112233", null, new Address(null, null, null, null, null), false, false)));
+        } finally {
+            jdbc.execute("ALTER TABLE \"Clients\" DROP CONSTRAINT test_email");
+        }
+        assertEquals("Før Fejl", patients.details(id).orElseThrow().name());
+    }
+
+    private UUID newPatient(String name) {
+        return patients.addPatient(name, LocalDate.of(1985, 3, 12), null, "20112233", "test@example.com",
+            new Address(null, null, null, null, null), false, false).id();
+    }
+
+    @Test
     void moveWithoutAValidTimeGivesDanishErrorAsJson() throws Exception {
         mvc.perform(post("/kalender/aftaler/" + UUID.randomUUID() + "/flyt").param("date", "2031-03-03")
                 .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
@@ -207,10 +308,18 @@ class P3ProjectApplicationTests {
     }
 
     @Test
+    void timeCanBeReservedWithoutAPatient() throws Exception {
+        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-04").param("time", "10:00")
+                .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.title").value("Reserveret tid"));
+    }
+
+    @Test
     void invalidBookingGivesDanishErrorAsJson() throws Exception {
-        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-03").param("time", "10:00")
+        mvc.perform(post("/kalender/aftaler").param("date", "2031-03-03")
                 .with(user(ADMIN)).sessionAttr("2faVerified", true).with(csrf()))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.error").value("Vælg patient, dato og tidspunkt."));
+            .andExpect(jsonPath("$.error").value("Vælg dato og tidspunkt."));
     }
 }

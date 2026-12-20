@@ -51,7 +51,7 @@
           <td th:text="${p.phone}">12 34 56 78</td>
           <td th:text="${p.nextAppointment} ?: '–'">–</td>
           <td><span class="badge" th:text="${p.status}">Aktiv</span></td>
-          <td class="actions">
+          <td class="row-link">
             <a th:href="@{/patienter/{id}(id=${p.id})}">Åbn journal</a>
           </td>
         </tr>
