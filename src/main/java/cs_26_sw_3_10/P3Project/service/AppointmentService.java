@@ -295,8 +295,8 @@ public void setPatient(UUID appointmentId, UUID patientId) {
         }
     }
     
-    //Opdater hver færdig appointment til status done, hvis de er i datiden, checken sker kl 19 hver dag
-   @Scheduled(cron = "0 45 22 * * *", zone = "Europe/Copenhagen") //tallet kan tvækkes til at den kører hvornår man vil
+    //Opdater hver planlagt appointment til status done, hvis de er i datiden, checken sker kl 19 hver dag
+   @Scheduled(cron = "0 00 19 * * *", zone = "Europe/Copenhagen") //tallet kan tvækkes til at den kører hvornår man vil
     public void markPastAppointmentsAsDone() {
     Appointments changes = new Appointments();
     changes.status = DONE;
