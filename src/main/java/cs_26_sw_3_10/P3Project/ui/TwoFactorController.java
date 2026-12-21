@@ -6,10 +6,13 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 
+import cs_26_sw_3_10.P3Project.platform.security.CookieCreater;
 import cs_26_sw_3_10.P3Project.platform.security.LoginAttemptService;
 import cs_26_sw_3_10.P3Project.platform.security.TotpService;
 import cs_26_sw_3_10.P3Project.platform.security.UserService;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.security.Principal;
 
 /**
@@ -25,12 +28,14 @@ public class TwoFactorController {
     private final TotpService totpService;
     private final UserService userService;
     private final LoginAttemptService loginAttempts;
+    private final CookieCreater cookieCreater;
 
     public TwoFactorController(TotpService totpService, UserService userService,
-                               LoginAttemptService loginAttempts) {
+                               LoginAttemptService loginAttempts,  CookieCreater cookieCreater) {
         this.totpService = totpService;
         this.userService = userService;
         this.loginAttempts = loginAttempts;
+        this.cookieCreater = cookieCreater;
     }
 
     // Logger brugeren ud og sender til login-siden med beskeden om for mange forsøg
@@ -60,7 +65,7 @@ public class TwoFactorController {
 
     @PostMapping("/setup")
     public String confirmSetup(@RequestParam String pin, HttpSession session,
-                               Model model, Principal principal) throws Exception {
+                               Model model, Principal principal,  HttpServletRequest req, HttpServletResponse res) throws Exception {
         String secret = (String) session.getAttribute("pending2faSecret");
         if (secret == null) return "redirect:/2fa/setup";
         if (loginAttempts.twoFactorBlocked(principal.getName())) return lockOut(session);
@@ -70,6 +75,7 @@ public class TwoFactorController {
             loginAttempts.twoFactorSucceeded(principal.getName());
             session.removeAttribute("pending2faSecret");
             session.setAttribute("2faVerified", true);
+            cookieCreater.remember(principal.getName(), req, res);   // sets cookie + DB row
             return "redirect:/kalender";
         }
         if (loginAttempts.twoFactorFailed(principal.getName())) return lockOut(session);
@@ -89,7 +95,7 @@ public class TwoFactorController {
 
     @PostMapping("/verify")
     public String verify(@RequestParam String pin, HttpSession session,
-                         Model model, Principal principal) throws Exception {
+                         Model model, Principal principal,  HttpServletRequest req, HttpServletResponse res) throws Exception {
         String secret = userService.getTotpSecret(principal.getName());
         if (secret == null) return "redirect:/2fa/setup";
         // Spærret: koden tjekkes slet ikke, så den ikke kan gættes videre
@@ -98,6 +104,7 @@ public class TwoFactorController {
         if (totpService.validatePin(pin, secret)) {
             loginAttempts.twoFactorSucceeded(principal.getName());
             session.setAttribute("2faVerified", true);
+            cookieCreater.remember(principal.getName(), req, res);   // sets cookie + DB row
             return "redirect:/kalender";
         }
 

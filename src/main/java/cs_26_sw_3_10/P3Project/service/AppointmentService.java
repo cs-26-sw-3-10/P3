@@ -20,6 +20,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -293,6 +294,15 @@ public void setPatient(UUID appointmentId, UUID patientId) {
             throw new AppointmentException("Aftalen findes ikke.");
         }
     }
+    
+    //Opdater hver planlagt appointment til status done, hvis de er i datiden, checken sker kl 19 hver dag
+   @Scheduled(cron = "0 00 19 * * *", zone = "Europe/Copenhagen") //tallet kan tvækkes til at den kører hvornår man vil
+    public void markPastAppointmentsAsDone() {
+    Appointments changes = new Appointments();
+    changes.status = DONE;
+    writeChecked(() ->
+        SqlHandler.Update(changes, "endtime < ? AND status = ?", LocalDateTime.now(), PLANNED));
+ }
 
     // ---------------------------------------------------------------- hjælpemetoder
 

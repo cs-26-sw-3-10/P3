@@ -1716,3 +1716,20 @@ input.pin-input:focus {
     border-radius: 8px;
     background: white;
 }
+
+
+.note-sections section h3 {
+  margin: 0 0 6px;
+}
+
+.note-sections section p {
+  height: 200px;           
+  overflow-y: auto;        
+  box-sizing: border-box;   
+  padding: 10px;
+  margin: 0;
+  border: 1px solid #ccc;   
+  border-radius: 6px;
+  white-space: pre-wrap;    
+  overflow-wrap: anywhere;  
+}

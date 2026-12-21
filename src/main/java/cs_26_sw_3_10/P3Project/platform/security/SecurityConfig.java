@@ -13,7 +13,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.DelegatingPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.csrf.CsrfException;
-
 import java.util.Map;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -33,7 +32,7 @@ public class SecurityConfig {
      */
     @Bean
     SecurityFilterChain filterChain(HttpSecurity http, UserService userService,
-                                    LoginAttemptService loginAttempts) throws Exception {
+                                    LoginAttemptService loginAttempts,  CookieCreater cookie) throws Exception {
         http
             // Spærret brugernavn eller IP-adresse: stop login, før kodeordet tjekkes
             .addFilterBefore(new LoginAttemptFilter(loginAttempts), UsernamePasswordAuthenticationFilter.class)
@@ -61,6 +60,16 @@ public class SecurityConfig {
                    // Efter login sendes brugeren til 2FA verify (hvis de har en hemmelighed) eller 2FA setup
                 .successHandler((req, res, auth) -> {
                     loginAttempts.loginSucceeded(auth.getName());
+                    
+                    
+                  // Har cookie, skip 2fa og send til kalender
+                 if (userService.hasTotp(auth.getName())
+                     && cookie.isRemembered(auth.getName(), req)) {
+                         req.getSession().setAttribute("2faVerified", true);
+                         res.sendRedirect("/kalender");
+                         return;
+                    }
+                    
                     req.getSession().setAttribute("2faVerified", false);
                     res.sendRedirect(userService.hasTotp(auth.getName())
                             ? "/2fa/verify" : "/2fa/setup");
